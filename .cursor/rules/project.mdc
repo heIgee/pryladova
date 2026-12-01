@@ -1,6 +1,6 @@
 ---
-description: Cross-cutting conventions for the pryladova monorepo
 alwaysApply: true
+description: Cross-cutting conventions for the pryladova monorepo
 ---
 
 # Pryladova

@@ -395,6 +395,7 @@ curl -s https://<PRYLADOVA_DOMAIN>/api/health
 | Request                       | Edge auth | App auth                    |
 | ----------------------------- | --------- | --------------------------- |
 | `GET /` (SPA)                 | —         | Panel session (login form)  |
+| `GET /robots.txt`             | —         | Disallow all crawlers       |
 | `GET /api/health`             | —         | Public                      |
 | `GET/PUT /api/*` (panel REST) | —         | Nest session cookie         |
 | `WSS /api/ws/panel`           | —         | Nest session cookie         |

@@ -595,6 +595,7 @@ const DashboardTileRowResizeHandle = ({
         "absolute z-30 flex opacity-0 transition-opacity",
         "hover:opacity-100 focus-visible:opacity-100 active:opacity-100",
         "right-4 left-4 cursor-row-resize touch-none flex-col items-center",
+        "max-md:pointer-events-none max-md:focus-visible:pointer-events-auto",
         edge === "top" ? "justify-end" : "justify-start",
       )}
       style={{

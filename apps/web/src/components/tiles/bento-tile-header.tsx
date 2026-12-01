@@ -24,6 +24,8 @@ export type BentoTileHeaderProps = {
   titleTestId?: string;
   className?: string;
   testId?: string;
+  /** On narrow screens, put `action` on a second row so the title and detail keep their width. */
+  stackAction?: boolean;
 };
 
 export const BentoTileHeader = ({
@@ -35,12 +37,14 @@ export const BentoTileHeader = ({
   titleTestId,
   className,
   testId = "bento-tile-header",
+  stackAction = false,
 }: BentoTileHeaderProps) => {
   const dragListeners = useDashboardTileDragHandle();
   const { dragAttributes, isDragging, isDropTarget, setDragActivatorRef } =
     useDashboardTileShellContext();
   const handleClassName = cn(
-    "flex min-w-0 flex-1 items-center gap-1.5",
+    "flex min-w-0 items-center gap-1.5",
+    stackAction ? "w-full md:w-auto md:flex-1" : "flex-1",
     dragListeners ? "cursor-grab active:cursor-grabbing" : null,
   );
   const iconNode = (
@@ -130,7 +134,7 @@ export const BentoTileHeader = ({
         bentoTileHeaderClassName,
         className,
         dragListeners
-          ? "touch-none [&:has(button:active)]:cursor-default [&:has(button:active)]:hover:bg-transparent"
+          ? "[&:has(button:active)]:cursor-default [&:has(button:active)]:hover:bg-transparent"
           : null,
         isDragging ? "bg-muted" : null,
         dragListeners && !isDragging ? "hover:bg-muted/50" : null,
@@ -138,9 +142,22 @@ export const BentoTileHeader = ({
       )}
       data-testid={testId}
     >
-      <div className={bentoTileHeaderRowClassName}>
+      <div
+        className={
+          stackAction
+            ? "flex h-auto min-w-0 flex-wrap items-center gap-2 md:h-5 md:flex-nowrap"
+            : bentoTileHeaderRowClassName
+        }
+      >
         {dragHandle}
-        <span className="ml-auto flex h-5 shrink-0 items-center gap-1.5">{action}</span>
+        <span
+          className={cn(
+            "flex shrink-0 items-center gap-1.5",
+            stackAction ? "h-9 w-full justify-end md:ml-auto md:h-5 md:w-auto" : "ml-auto h-5",
+          )}
+        >
+          {action}
+        </span>
       </div>
     </CardHeader>
   );

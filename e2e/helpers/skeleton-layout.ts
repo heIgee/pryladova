@@ -56,9 +56,14 @@ const releaseE2eClassification = async (page: Page): Promise<void> => {
   expect(response.ok()).toBeTruthy();
 };
 
+const exactAccessibleName = (value: string): RegExp =>
+  new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
+
 const waitForWindowClassification = async (page: Page, appName: string): Promise<void> => {
   const titleSlot = page.getByTestId("window-tile-title-slot");
-  await expect(page.getByRole("heading", { name: appName, level: 2 })).toBeVisible({
+  await expect(
+    page.getByRole("heading", { name: exactAccessibleName(appName), level: 2 }),
+  ).toBeVisible({
     timeout: 10_000,
   });
   await expect(titleSlot).not.toHaveAttribute("aria-busy", "true");

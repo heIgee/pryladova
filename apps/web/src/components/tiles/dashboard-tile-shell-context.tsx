@@ -11,15 +11,13 @@ export type DashboardTileShellContextValue = {
   isDropTarget: boolean;
 };
 
-const DashboardTileShellContext = createContext<DashboardTileShellContextValue>({
+export const DashboardTileShellContext = createContext<DashboardTileShellContextValue>({
   dragListeners: null,
   dragAttributes: null,
   setDragActivatorRef: null,
   isDragging: false,
   isDropTarget: false,
 });
-
-export const DashboardTileShellProvider = DashboardTileShellContext.Provider;
 
 export const useDashboardTileShellContext = (): DashboardTileShellContextValue =>
   useContext(DashboardTileShellContext);

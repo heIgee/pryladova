@@ -1,9 +1,9 @@
 import { Moon, RotateCcw, Sun } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useDisplayedRelease } from "@/hooks/use-api-release";
 import { headerIconButtonClassName } from "@/lib/header-chrome";
 import { formatReleaseShort } from "@/lib/release";
-import type { Theme } from "@/lib/theme";
+import { persistTheme, resolveTheme, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 export const ReleaseTag = () => {
@@ -12,7 +12,7 @@ export const ReleaseTag = () => {
 
   return (
     <p
-      className="pb-6 text-center font-sans text-micro text-muted-foreground/50 tabular-nums"
+      className="pb-6 text-center font-sans text-micro text-muted-foreground tabular-nums"
       title={title}
     >
       {short}
@@ -72,19 +72,15 @@ export const PageHeader = ({
   </header>
 );
 
-export const ThemeToggle = ({
-  theme,
-  onChange,
-}: {
-  theme: Theme;
-  onChange: (theme: Theme) => void;
-}) => {
+export const ThemeToggle = () => {
+  const [theme, setTheme] = useState<Theme>(() => resolveTheme());
   const nextTheme: Theme = theme === "dark" ? "light" : "dark";
   return (
     <button
       type="button"
       onClick={() => {
-        onChange(nextTheme);
+        setTheme(nextTheme);
+        persistTheme(nextTheme);
       }}
       className={headerIconButtonClassName}
       aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}

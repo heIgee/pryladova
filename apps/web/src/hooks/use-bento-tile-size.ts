@@ -12,9 +12,7 @@ const defaultSize: BentoTileSizeContextValue = {
   rowSpan: 2,
 };
 
-const BentoTileSizeContext = createContext<BentoTileSizeContextValue>(defaultSize);
-
-export const BentoTileSizeProvider = BentoTileSizeContext.Provider;
+export const BentoTileSizeContext = createContext<BentoTileSizeContextValue>(defaultSize);
 
 export const useBentoTileSize = (): BentoSize => {
   const { colSpan, rowSpan } = useContext(BentoTileSizeContext);

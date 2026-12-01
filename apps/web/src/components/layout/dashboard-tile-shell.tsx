@@ -1,8 +1,8 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { ReactNode } from "react";
 import { DashboardTileResizeHandle } from "@/components/layout/dashboard-tile-resize-handle";
-import { DashboardTileShellProvider } from "@/components/tiles/dashboard-tile-shell-context";
-import { BentoTileSizeProvider } from "@/hooks/use-bento-tile-size";
+import { DashboardTileShellContext } from "@/components/tiles/dashboard-tile-shell-context";
+import { BentoTileSizeContext } from "@/hooks/use-bento-tile-size";
 import type {
   ColGrowPushResult,
   ColSpan,
@@ -109,7 +109,7 @@ export const DashboardTileShell = ({
   };
 
   return (
-    <DashboardTileShellProvider
+    <DashboardTileShellContext
       value={{
         dragListeners: isOverlay ? null : (listeners ?? null),
         dragAttributes: isOverlay ? null : attributes,
@@ -204,10 +204,10 @@ export const DashboardTileShell = ({
             canStep={canStepTopRowSpan}
           />
         ) : null}
-        <BentoTileSizeProvider value={{ colSpan: effectiveColSpan, rowSpan: effectiveRowSpan }}>
+        <BentoTileSizeContext value={{ colSpan: effectiveColSpan, rowSpan: effectiveRowSpan }}>
           {children}
-        </BentoTileSizeProvider>
+        </BentoTileSizeContext>
       </div>
-    </DashboardTileShellProvider>
+    </DashboardTileShellContext>
   );
 };

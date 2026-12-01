@@ -1,8 +1,8 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useReducer, useRef, useSyncExternalStore } from "react";
 import {
-  type ColGrowPushResult,
   type ColSpan,
   createDefaultDashboardLayout,
+  type DashboardLayoutV1,
   type DashboardTileId,
   DEFAULT_GAP,
   persistDashboardLayout,
@@ -21,354 +21,211 @@ import {
   subscribeDesktopMedia,
 } from "@/lib/desktop-media";
 
+export type DashboardLayoutState = {
+  layout: DashboardLayoutV1;
+  previewColSpans: Partial<Record<DashboardTileId, ColSpan>>;
+  previewRowSpans: Partial<Record<DashboardTileId, RowSpan>>;
+  previewAnchors: Partial<Record<DashboardTileId, TileAnchor>>;
+};
+
+export type DashboardLayoutAction =
+  | {
+      type: "draftColSpans";
+      colSpans: Partial<Record<DashboardTileId, ColSpan>>;
+      anchors: Partial<Record<DashboardTileId, TileAnchor>>;
+    }
+  | {
+      type: "draftRowSpans";
+      rowSpans: Partial<Record<DashboardTileId, RowSpan>>;
+      anchors: Partial<Record<DashboardTileId, TileAnchor>>;
+    }
+  | {
+      type: "commitColSpans";
+      colSpans: Partial<Record<DashboardTileId, ColSpan>>;
+      anchors: Partial<Record<DashboardTileId, TileAnchor>>;
+    }
+  | {
+      type: "commitRowSpans";
+      rowSpans: Partial<Record<DashboardTileId, RowSpan>>;
+      anchors: Partial<Record<DashboardTileId, TileAnchor>>;
+    }
+  | { type: "clearDrafts" }
+  | { type: "commitTileSwap"; order: DashboardTileId[] }
+  | { type: "commitTilePlace"; anchor: Partial<Record<DashboardTileId, TileAnchor>> }
+  | { type: "reset" };
+
+export const createDashboardLayoutState = (layout: DashboardLayoutV1): DashboardLayoutState => ({
+  layout,
+  previewColSpans: {},
+  previewRowSpans: {},
+  previewAnchors: {},
+});
+
+const holdAnchors = (
+  current: Partial<Record<DashboardTileId, TileAnchor>>,
+  anchors: Partial<Record<DashboardTileId, TileAnchor>>,
+): Partial<Record<DashboardTileId, TileAnchor>> =>
+  Object.keys(current).length > 0 ? current : anchors;
+
+export const dashboardLayoutReducer = (
+  state: DashboardLayoutState,
+  action: DashboardLayoutAction,
+): DashboardLayoutState => {
+  switch (action.type) {
+    case "draftColSpans":
+      return {
+        ...state,
+        previewAnchors: holdAnchors(state.previewAnchors, action.anchors),
+        previewColSpans: { ...state.previewColSpans, ...action.colSpans },
+      };
+    case "draftRowSpans":
+      return {
+        ...state,
+        previewAnchors: holdAnchors(state.previewAnchors, action.anchors),
+        previewRowSpans: { ...state.previewRowSpans, ...action.rowSpans },
+      };
+    case "commitColSpans":
+      return {
+        ...state,
+        previewColSpans: {},
+        previewAnchors: {},
+        layout: {
+          ...state.layout,
+          gap: DEFAULT_GAP,
+          pinned: true,
+          anchor: action.anchors,
+          colSpan: {
+            ...state.layout.colSpan,
+            ...action.colSpans,
+          },
+        },
+      };
+    case "commitRowSpans":
+      return {
+        ...state,
+        previewRowSpans: {},
+        previewAnchors: {},
+        layout: {
+          ...state.layout,
+          gap: DEFAULT_GAP,
+          pinned: true,
+          anchor: action.anchors,
+          rowSpan: {
+            ...state.layout.rowSpan,
+            ...action.rowSpans,
+          },
+        },
+      };
+    case "clearDrafts":
+      return {
+        ...state,
+        previewColSpans: {},
+        previewRowSpans: {},
+        previewAnchors: {},
+      };
+    case "commitTileSwap":
+      return {
+        ...state,
+        previewAnchors: {},
+        layout: {
+          ...state.layout,
+          gap: DEFAULT_GAP,
+          pinned: false,
+          anchor: {},
+          order: action.order,
+        },
+      };
+    case "commitTilePlace":
+      return {
+        ...state,
+        previewAnchors: {},
+        layout: {
+          ...state.layout,
+          gap: DEFAULT_GAP,
+          pinned: true,
+          anchor: action.anchor,
+        },
+      };
+    case "reset":
+      return createDashboardLayoutState(createDefaultDashboardLayout());
+  }
+};
+
 export const useDashboardLayout = () => {
-  const [layout, setLayout] = useState(readStoredDashboardLayout);
-  const [previewColSpans, setPreviewColSpans] = useState<Partial<Record<DashboardTileId, ColSpan>>>(
-    {},
+  const [state, dispatch] = useReducer(dashboardLayoutReducer, undefined, () =>
+    createDashboardLayoutState(readStoredDashboardLayout()),
   );
-  const [previewRowSpans, setPreviewRowSpans] = useState<Partial<Record<DashboardTileId, RowSpan>>>(
-    {},
-  );
-  const [previewAnchors, setPreviewAnchors] = useState<
-    Partial<Record<DashboardTileId, TileAnchor>>
-  >({});
+  const initialLayoutRef = useRef(state.layout);
   const isDesktop = useSyncExternalStore(
     subscribeDesktopMedia,
     getDesktopMediaSnapshot,
     getDesktopMediaServerSnapshot,
   );
 
-  const holdAnchors = (anchors: Partial<Record<DashboardTileId, TileAnchor>>) => {
-    setPreviewAnchors((current) => (Object.keys(current).length > 0 ? current : anchors));
-  };
-
-  const setDraftRowBand = (
-    overrides: Partial<Record<DashboardTileId, RowSpan>>,
-    anchors: Partial<Record<DashboardTileId, TileAnchor>>,
-  ) => {
-    holdAnchors(anchors);
-    setPreviewRowSpans((current) => ({ ...current, ...overrides }));
-  };
-
-  const commitDraftRowBand = (
-    overrides: Partial<Record<DashboardTileId, RowSpan>>,
-    anchors: Partial<Record<DashboardTileId, TileAnchor>>,
-  ) => {
-    setPreviewRowSpans({});
-    setPreviewAnchors({});
-    setLayout((current) => {
-      const next = {
-        ...current,
-        gap: DEFAULT_GAP,
-        pinned: true,
-        anchor: anchors,
-        rowSpan: {
-          ...current.rowSpan,
-          ...overrides,
-        },
-      };
-      persistDashboardLayout(next);
-      return next;
-    });
-  };
-
-  const resetLayout = () => {
-    setPreviewColSpans({});
-    setPreviewRowSpans({});
-    setPreviewAnchors({});
-    const next = createDefaultDashboardLayout();
-    setLayout(next);
-    persistDashboardLayout(next);
-  };
-
-  const commitTileSwap = (order: DashboardTileId[]) => {
-    setPreviewAnchors({});
-    setLayout((current) => {
-      const next = {
-        ...current,
-        gap: DEFAULT_GAP,
-        pinned: false,
-        anchor: {},
-        order,
-      };
-      persistDashboardLayout(next);
-      return next;
-    });
-  };
-
-  const commitTilePlace = (anchor: Partial<Record<DashboardTileId, TileAnchor>>) => {
-    setPreviewAnchors({});
-    setLayout((current) => {
-      const next = {
-        ...current,
-        gap: DEFAULT_GAP,
-        pinned: true,
-        anchor,
-      };
-      persistDashboardLayout(next);
-      return next;
-    });
-  };
+  useEffect(() => {
+    if (state.layout === initialLayoutRef.current) {
+      return;
+    }
+    persistDashboardLayout(state.layout);
+  }, [state.layout]);
 
   const resolveSpan = (id: DashboardTileId, ctx: ResolveEffectiveSpanContext): ColSpan => {
-    const preview = previewColSpans[id];
+    const preview = state.previewColSpans[id];
     if (preview && ctx.isDesktop) {
       return preview;
     }
-    return resolveEffectiveSpan(id, resolveSavedSpan(layout, id), ctx);
+    return resolveEffectiveSpan(id, resolveSavedSpan(state.layout, id), ctx);
   };
 
   const resolveRowSpan = (id: DashboardTileId): RowSpan => {
-    const preview = previewRowSpans[id];
+    const preview = state.previewRowSpans[id];
     if (preview) {
       return preview;
     }
-    return resolveEffectiveRowSpan(id, resolveSavedRowSpan(layout, id));
-  };
-
-  const setDraftSpan = (
-    id: DashboardTileId,
-    span: ColSpan,
-    anchors: Partial<Record<DashboardTileId, TileAnchor>>,
-  ) => {
-    holdAnchors(anchors);
-    setPreviewColSpans((current) => ({ ...current, [id]: span }));
-  };
-
-  const setDraftRowSpan = (
-    id: DashboardTileId,
-    span: RowSpan,
-    anchors: Partial<Record<DashboardTileId, TileAnchor>>,
-  ) => {
-    holdAnchors(anchors);
-    setPreviewRowSpans((current) => ({ ...current, [id]: span }));
-  };
-
-  const setDraftBoundary = (
-    leftId: DashboardTileId,
-    leftSpan: ColSpan,
-    rightId: DashboardTileId,
-    rightSpan: ColSpan,
-    anchors: Partial<Record<DashboardTileId, TileAnchor>>,
-  ) => {
-    holdAnchors(anchors);
-    setPreviewColSpans((current) => ({
-      ...current,
-      [leftId]: leftSpan,
-      [rightId]: rightSpan,
-    }));
-  };
-
-  const setDraftColPush = (
-    result: ColGrowPushResult,
-    anchors: Partial<Record<DashboardTileId, TileAnchor>>,
-  ) => {
-    holdAnchors(anchors);
-    setPreviewColSpans((current) => ({ ...current, ...result.colSpans }));
-  };
-
-  const setDraftRowBoundary = (
-    topId: DashboardTileId,
-    topSpan: RowSpan,
-    bottomId: DashboardTileId,
-    bottomSpan: RowSpan,
-    anchors: Partial<Record<DashboardTileId, TileAnchor>>,
-  ) => {
-    holdAnchors(anchors);
-    setPreviewRowSpans((current) => ({
-      ...current,
-      [topId]: topSpan,
-      [bottomId]: bottomSpan,
-    }));
-  };
-
-  const clearDraftSpans = () => {
-    setPreviewColSpans({});
-    setPreviewRowSpans({});
-    setPreviewAnchors({});
-  };
-
-  const commitDraftSpan = (
-    id: DashboardTileId,
-    span: ColSpan,
-    anchors: Partial<Record<DashboardTileId, TileAnchor>>,
-  ) => {
-    setPreviewColSpans((current) => {
-      if (!(id in current)) {
-        return current;
-      }
-      const next = { ...current };
-      delete next[id];
-      return next;
-    });
-    setPreviewAnchors({});
-    setLayout((current) => {
-      const next = {
-        ...current,
-        gap: DEFAULT_GAP,
-        pinned: true,
-        anchor: anchors,
-        colSpan: {
-          ...current.colSpan,
-          [id]: span,
-        },
-      };
-      persistDashboardLayout(next);
-      return next;
-    });
-  };
-
-  const commitDraftRowSpan = (
-    id: DashboardTileId,
-    span: RowSpan,
-    anchors: Partial<Record<DashboardTileId, TileAnchor>>,
-  ) => {
-    setPreviewRowSpans((current) => {
-      if (!(id in current)) {
-        return current;
-      }
-      const next = { ...current };
-      delete next[id];
-      return next;
-    });
-    setPreviewAnchors({});
-    setLayout((current) => {
-      const next = {
-        ...current,
-        gap: DEFAULT_GAP,
-        pinned: true,
-        anchor: anchors,
-        rowSpan: {
-          ...current.rowSpan,
-          [id]: span,
-        },
-      };
-      persistDashboardLayout(next);
-      return next;
-    });
-  };
-
-  const commitDraftColPush = (
-    result: ColGrowPushResult,
-    anchors: Partial<Record<DashboardTileId, TileAnchor>>,
-  ) => {
-    setPreviewColSpans({});
-    setPreviewAnchors({});
-    setLayout((current) => {
-      const next = {
-        ...current,
-        gap: DEFAULT_GAP,
-        pinned: true,
-        colSpan: {
-          ...current.colSpan,
-          ...result.colSpans,
-        },
-        anchor: anchors,
-      };
-      persistDashboardLayout(next);
-      return next;
-    });
-  };
-
-  const commitDraftBoundary = (
-    leftId: DashboardTileId,
-    leftSpan: ColSpan,
-    rightId: DashboardTileId,
-    rightSpan: ColSpan,
-    anchors: Partial<Record<DashboardTileId, TileAnchor>>,
-  ) => {
-    setPreviewColSpans({});
-    setPreviewAnchors({});
-    setLayout((current) => {
-      const next = {
-        ...current,
-        gap: DEFAULT_GAP,
-        pinned: true,
-        anchor: anchors,
-        colSpan: {
-          ...current.colSpan,
-          [leftId]: leftSpan,
-          [rightId]: rightSpan,
-        },
-      };
-      persistDashboardLayout(next);
-      return next;
-    });
-  };
-
-  const commitDraftRowBoundary = (
-    topId: DashboardTileId,
-    topSpan: RowSpan,
-    bottomId: DashboardTileId,
-    bottomSpan: RowSpan,
-    anchors: Partial<Record<DashboardTileId, TileAnchor>>,
-  ) => {
-    setPreviewRowSpans({});
-    setPreviewAnchors({});
-    setLayout((current) => {
-      const next = {
-        ...current,
-        gap: DEFAULT_GAP,
-        pinned: true,
-        anchor: anchors,
-        rowSpan: {
-          ...current.rowSpan,
-          [topId]: topSpan,
-          [bottomId]: bottomSpan,
-        },
-      };
-      persistDashboardLayout(next);
-      return next;
-    });
-  };
-
-  const revertDraftSpan = (id: DashboardTileId) => {
-    setPreviewColSpans((current) => {
-      if (!(id in current)) {
-        return current;
-      }
-      const next = { ...current };
-      delete next[id];
-      return next;
-    });
-  };
-
-  const revertDraftRowSpan = (id: DashboardTileId) => {
-    setPreviewRowSpans((current) => {
-      if (!(id in current)) {
-        return current;
-      }
-      const next = { ...current };
-      delete next[id];
-      return next;
-    });
+    return resolveEffectiveRowSpan(id, resolveSavedRowSpan(state.layout, id));
   };
 
   return {
-    layout,
+    layout: state.layout,
+    previewAnchors: state.previewAnchors,
     isDesktop,
-    commitTileSwap,
-    commitTilePlace,
     resolveSpan,
     resolveRowSpan,
-    setDraftSpan,
-    setDraftRowSpan,
-    setDraftBoundary,
-    setDraftColPush,
-    setDraftRowBoundary,
-    setDraftRowBand,
-    clearDraftSpans,
-    commitDraftSpan,
-    commitDraftRowSpan,
-    commitDraftBoundary,
-    commitDraftColPush,
-    commitDraftRowBoundary,
-    commitDraftRowBand,
-    revertDraftSpan,
-    revertDraftRowSpan,
-    resetLayout,
-    previewAnchors,
+    draftColSpans: (
+      colSpans: Partial<Record<DashboardTileId, ColSpan>>,
+      anchors: Partial<Record<DashboardTileId, TileAnchor>>,
+    ) => {
+      dispatch({ type: "draftColSpans", colSpans, anchors });
+    },
+    draftRowSpans: (
+      rowSpans: Partial<Record<DashboardTileId, RowSpan>>,
+      anchors: Partial<Record<DashboardTileId, TileAnchor>>,
+    ) => {
+      dispatch({ type: "draftRowSpans", rowSpans, anchors });
+    },
+    commitColSpans: (
+      colSpans: Partial<Record<DashboardTileId, ColSpan>>,
+      anchors: Partial<Record<DashboardTileId, TileAnchor>>,
+    ) => {
+      dispatch({ type: "commitColSpans", colSpans, anchors });
+    },
+    commitRowSpans: (
+      rowSpans: Partial<Record<DashboardTileId, RowSpan>>,
+      anchors: Partial<Record<DashboardTileId, TileAnchor>>,
+    ) => {
+      dispatch({ type: "commitRowSpans", rowSpans, anchors });
+    },
+    clearDraftSpans: () => {
+      dispatch({ type: "clearDrafts" });
+    },
+    commitTileSwap: (order: DashboardTileId[]) => {
+      dispatch({ type: "commitTileSwap", order });
+    },
+    commitTilePlace: (anchor: Partial<Record<DashboardTileId, TileAnchor>>) => {
+      dispatch({ type: "commitTilePlace", anchor });
+    },
+    resetLayout: () => {
+      dispatch({ type: "reset" });
+    },
   };
 };
-
-export { DEFAULT_GAP };

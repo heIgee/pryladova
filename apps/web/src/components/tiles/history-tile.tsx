@@ -102,7 +102,7 @@ const DayChevron = ({
         type="button"
         disabled={!enabled}
         className={cn(
-          "inline-flex size-3.5 items-center justify-center text-muted-foreground",
+          "inline-flex size-9 items-center justify-center text-muted-foreground md:size-3.5",
           enabled ? "cursor-default hover:text-foreground" : "pointer-events-none opacity-30",
         )}
         aria-label={label}
@@ -298,18 +298,26 @@ const HistoryDayStrip = ({
     });
   }, [spans]);
 
-  const onMouseMove = (event: MouseEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
+  const trackClientX = (currentTarget: HTMLDivElement, clientX: number) => {
+    const rect = currentTarget.getBoundingClientRect();
     if (rect.width <= 0) {
       return;
     }
-    const timeMs = viewStartMs + ((event.clientX - rect.left) / rect.width) * viewSpanMs;
+    const timeMs = viewStartMs + ((clientX - rect.left) / rect.width) * viewSpanMs;
     hoverTimeRef.current = timeMs;
     const next = findHistoryStripSlice(slices, timeMs);
     setActive((current) => (current === next ? current : next));
   };
 
-  const onMouseLeave = () => {
+  const onMouseMove = (event: MouseEvent<HTMLDivElement>) => {
+    trackClientX(event.currentTarget, event.clientX);
+  };
+
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    trackClientX(event.currentTarget, event.clientX);
+  };
+
+  const clearTrack = () => {
     hoverTimeRef.current = null;
     setActive(null);
   };
@@ -344,9 +352,17 @@ const HistoryDayStrip = ({
         </div>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: one hit target for the whole day */}
         <div
-          className="absolute inset-x-0 -top-1.5 h-5"
+          className="absolute inset-x-0 -top-3 h-8 touch-none"
           onMouseMove={onMouseMove}
-          onMouseLeave={onMouseLeave}
+          onMouseLeave={clearTrack}
+          onPointerDown={onPointerMove}
+          onPointerMove={onPointerMove}
+          onPointerUp={(event) => {
+            if (event.pointerType !== "mouse") {
+              clearTrack();
+            }
+          }}
+          onPointerCancel={clearTrack}
         />
         {active ? (
           <div
@@ -472,7 +488,7 @@ export const HistoryTile = ({
   className?: string;
 }) => {
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
-  const [stripFitted, setStripFitted] = useState(false);
+  const [stripFitted, setStripFitted] = useState(true);
   const [listFit, setListFit] = useState<{ count: number; gapPx: number } | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const baseGapRef = useRef<number | null>(null);
@@ -568,7 +584,7 @@ export const HistoryTile = ({
       {stripScaleLabel ? (
         <button
           type="button"
-          className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-micro text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="inline-flex h-9 shrink-0 items-center rounded-md px-2.5 text-caption text-muted-foreground hover:bg-muted hover:text-foreground md:h-7 md:px-2 md:text-micro"
           aria-pressed={stripFitted}
           aria-label={stripFitted ? "Show the full day" : "Show recorded hours"}
           data-testid="history-day-strip-scale"
@@ -582,7 +598,7 @@ export const HistoryTile = ({
       {canPartition ? (
         <button
           type="button"
-          className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-micro text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="inline-flex h-9 shrink-0 items-center rounded-md px-2.5 text-caption text-muted-foreground hover:bg-muted hover:text-foreground md:h-7 md:px-2 md:text-micro"
           aria-label={expanded ? "Show fewer apps" : "Show all apps"}
           data-testid="history-expand-toggle"
           onClick={() => {
@@ -596,7 +612,7 @@ export const HistoryTile = ({
         <button
           type="button"
           disabled={!canRefresh || refreshing}
-          className={headerIconButtonSmClassName}
+          className={cn(headerIconButtonSmClassName, "max-md:size-9")}
           aria-label="Refresh activity"
           title="Refresh activity"
           onClick={onRefresh}
@@ -640,6 +656,7 @@ export const HistoryTile = ({
         }
         detail={headerDetail}
         action={headerAction}
+        stackAction
       />
       {showSkeleton ? (
         <div

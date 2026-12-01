@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 FROM node:26-alpine AS builder
-RUN corepack enable && corepack prepare pnpm@12.21.0 --activate
+RUN npm install -g pnpm@12.21.0
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

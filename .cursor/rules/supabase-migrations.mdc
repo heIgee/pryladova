@@ -1,7 +1,7 @@
 ---
-description: Supabase schema migration safety
-globs: supabase/migrations/**/*.sql
 alwaysApply: false
+description: Supabase schema migration safety
+globs: **/supabase/migrations/**/*.sql
 ---
 
 # Supabase migrations

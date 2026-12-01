@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { BentoTileSizeProvider } from "@/hooks/use-bento-tile-size";
+import { BentoTileSizeContext } from "@/hooks/use-bento-tile-size";
 import { MediaTile } from "./media-tile.js";
 
 const hostWithMedia = {
@@ -38,7 +38,7 @@ describe("MediaTile", () => {
     flushSync(() => {
       root.render(
         createElement(
-          BentoTileSizeProvider,
+          BentoTileSizeContext,
           { value: { colSpan, rowSpan } },
           createElement(MediaTile, { host: hostWithMedia }),
         ),
@@ -64,7 +64,7 @@ describe("MediaTile", () => {
     flushSync(() => {
       root.render(
         createElement(
-          BentoTileSizeProvider,
+          BentoTileSizeContext,
           { value: { colSpan: 6, rowSpan: 2 } },
           createElement(MediaTile, {
             host: { ...hostWithMedia, media: null },

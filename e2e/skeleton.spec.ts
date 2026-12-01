@@ -41,8 +41,10 @@ test.describe("skeleton layout", () => {
     const titleSlot = page.getByTestId("window-tile-title-slot");
     const subtitleSlot = page.getByTestId("window-tile-subtitle-slot");
     await expect(page.getByTestId("window-tile")).toBeVisible({ timeout: 10_000 });
-    await expect(titleSlot).toHaveAttribute("aria-busy", "true", { timeout: 10_000 });
-    await expectSkeletonOverlayFillsSlot(titleSlot);
+    await expect(page.getByRole("heading", { name: /^deadlock\.exe$/i, level: 2 })).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(titleSlot.locator(".animate-pulse")).toHaveCount(0);
     await expect(subtitleSlot).toBeVisible({ timeout: 5_000 });
     await expectSkeletonOverlayFillsSlot(subtitleSlot);
 
@@ -62,7 +64,9 @@ test.describe("skeleton layout", () => {
 
     await sendAgentUpdate(apiBase, hostFixture, deadlockTelemetryRefocusFixture, ingestSecret);
 
-    await expect(titleSlot).not.toHaveAttribute("aria-busy", "true", { timeout: 1_000 });
+    await expect(page.getByRole("heading", { name: /^Deadlock$/i, level: 2 })).toBeVisible({
+      timeout: 1_000,
+    });
     expect(await readBoxHeight(namesBlock)).toBe(settledHeight);
   });
 
@@ -81,7 +85,7 @@ test.describe("skeleton layout", () => {
 
     await sendAgentUpdate(apiBase, hostFixture, deadlockTelemetryFixture, ingestSecret);
 
-    await expect(page.getByRole("heading", { name: "Code", level: 2 })).toBeVisible({
+    await expect(page.getByRole("heading", { name: /^Code$/i, level: 2 })).toBeVisible({
       timeout: 5_000,
     });
     const titleSlot = page.getByTestId("window-tile-title-slot");

@@ -56,9 +56,6 @@ const WINDOW_TITLE_CLASS = "text-display font-medium leading-[1.1]";
 const WINDOW_SUBTITLE_CLASS = "text-body leading-relaxed";
 
 /** Overlay bar; line box comes from invisible text (1lh ignores font em-box overshoot). */
-const WINDOW_TITLE_SKELETON_CLASS =
-  "pointer-events-none absolute inset-y-0 left-0 h-full w-full max-w-[min(75%,20rem)]";
-
 const WINDOW_SUBTITLE_SKELETON_CLASS =
   "pointer-events-none absolute inset-y-0 left-0 h-full w-full max-w-[min(90%,28rem)]";
 
@@ -187,18 +184,10 @@ export const WindowTile = ({
           className={cn("grid min-w-0", short ? "gap-1" : "gap-2")}
           data-testid="window-tile-names"
         >
-          <h2
-            className={cn(WINDOW_TITLE_CLASS, "relative")}
-            data-testid="window-tile-title-slot"
-            aria-busy={showNameSkeleton}
-            aria-label={showNameSkeleton ? "Loading window name" : undefined}
-          >
-            <span className={cn("block", titleClamp, showNameSkeleton && "invisible")}>
+          <h2 className={WINDOW_TITLE_CLASS} data-testid="window-tile-title-slot">
+            <span className={cn("block", titleClamp)}>
               {windowDisplay.layoutName.trim().length > 0 ? windowDisplay.layoutName : "\u00a0"}
             </span>
-            {showNameSkeleton ? (
-              <Skeleton as="span" className={WINDOW_TITLE_SKELETON_CLASS} aria-hidden="true" />
-            ) : null}
           </h2>
           {showSubtitleRow ? (
             <div

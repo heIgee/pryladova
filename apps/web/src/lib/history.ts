@@ -40,9 +40,6 @@ export const shiftLocalDay = (offset: number, now = new Date()): Date => {
   return day;
 };
 
-export const localDayKey = (date = new Date()): string =>
-  `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-
 export type HistoryOtherBucket = {
   appCount: number;
   durationSec: number;

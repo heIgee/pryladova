@@ -4,9 +4,11 @@ import { LayoutResetButton, PageHeader, Shell, ThemeToggle } from "@/components/
 import { LoginForm } from "@/components/login-form";
 import { WeatherHeader } from "@/components/weather-header";
 import { useAuth } from "@/hooks/use-auth";
-import { useDashboard } from "@/hooks/use-dashboard";
+import { useClassificationSettings } from "@/hooks/use-classification-settings";
 import { useDashboardLayout } from "@/hooks/use-dashboard-layout";
 import { useHistory } from "@/hooks/use-history";
+import { useIntegrations } from "@/hooks/use-integrations";
+import { usePanelTelemetry } from "@/hooks/use-panel-telemetry";
 import {
   anchorsForFreeDrop,
   anchorsFromPlacements,
@@ -36,30 +38,16 @@ import { getAgentLastSeenMs, isHostMetricsStale } from "@/lib/panel";
 import { isDashboardTileVisible, renderDashboardTile } from "@/lib/render-dashboard-tile";
 
 const Dashboard = () => {
+  const { panel, panelSubtitle, showAgentHint, agentLive, streamConnected, connectFailed, nowMs } =
+    usePanelTelemetry();
   const {
-    panel,
     classificationEnabled,
     settingsError,
     settingsSyncing,
     settingsReady,
-    panelSubtitle,
-    showAgentHint,
-    agentLive,
-    streamConnected,
-    connectFailed,
-    theme,
-    weather,
-    weatherLocation,
-    githubStatus,
-    steamStatus,
-    googleCalendarStatus,
-    googleTasksStatus,
     handleClassificationToggle,
-    handleThemeChange,
-    handleWeatherLocationChange,
-    handleWeatherRefresh,
-    nowMs,
-  } = useDashboard();
+  } = useClassificationSettings();
+  const { githubStatus, steamStatus, googleCalendarStatus, googleTasksStatus } = useIntegrations();
   const {
     layout,
     isDesktop,
@@ -67,19 +55,11 @@ const Dashboard = () => {
     commitTilePlace,
     resolveSpan,
     resolveRowSpan,
-    setDraftSpan,
-    setDraftRowSpan,
-    setDraftBoundary,
-    setDraftColPush,
-    setDraftRowBoundary,
+    draftColSpans,
+    draftRowSpans,
+    commitColSpans,
+    commitRowSpans,
     clearDraftSpans,
-    commitDraftSpan,
-    commitDraftRowSpan,
-    commitDraftBoundary,
-    commitDraftColPush,
-    commitDraftRowBoundary,
-    setDraftRowBand,
-    commitDraftRowBand,
     resetLayout,
     previewAnchors,
   } = useDashboardLayout();
@@ -106,7 +86,7 @@ const Dashboard = () => {
     refreshHistory,
     refreshing,
     hasLoaded,
-  } = useHistory(true, liveTelemetry, historyLiveCapMs);
+  } = useHistory(true, liveTelemetry, historyLiveCapMs, streamConnected);
 
   const tileContext = {
     panel,
@@ -295,16 +275,16 @@ const Dashboard = () => {
         topNeighborRowSpan={topNeighborId ? resolveTileRowSpan(topNeighborId) : undefined}
         bottomNeighborRowSpan={bottomNeighborId ? resolveTileRowSpan(bottomNeighborId) : undefined}
         onDraftColSpan={(span) => {
-          setDraftSpan(id, span, cellAnchors);
+          draftColSpans({ [id]: span }, cellAnchors);
         }}
         onDraftColBoundary={(leftId, leftSpan, rightId, rightSpan) => {
-          setDraftBoundary(leftId, leftSpan, rightId, rightSpan, cellAnchors);
+          draftColSpans({ [leftId]: leftSpan, [rightId]: rightSpan }, cellAnchors);
         }}
         onCommitColSpan={(span) => {
-          commitDraftSpan(id, span, cellAnchors);
+          commitColSpans({ [id]: span }, cellAnchors);
         }}
         onCommitColBoundary={(leftId, leftSpan, rightId, rightSpan) => {
-          commitDraftBoundary(leftId, leftSpan, rightId, rightSpan, cellAnchors);
+          commitColSpans({ [leftId]: leftSpan, [rightId]: rightSpan }, cellAnchors);
         }}
         onTryColGrowPush={() =>
           tryColGrowWithPush(
@@ -316,22 +296,22 @@ const Dashboard = () => {
           )
         }
         onDraftColPush={(result) => {
-          setDraftColPush(result, cellAnchors);
+          draftColSpans(result.colSpans, cellAnchors);
         }}
         onCommitColPush={(result) => {
-          commitDraftColPush(result, cellAnchors);
+          commitColSpans(result.colSpans, cellAnchors);
         }}
         onDraftRowSpan={(span) => {
-          setDraftRowSpan(id, span, cellAnchors);
+          draftRowSpans({ [id]: span }, cellAnchors);
         }}
         onDraftRowBoundary={(topId, topSpan, bottomId, bottomSpan) => {
-          setDraftRowBoundary(topId, topSpan, bottomId, bottomSpan, cellAnchors);
+          draftRowSpans({ [topId]: topSpan, [bottomId]: bottomSpan }, cellAnchors);
         }}
         onCommitRowSpan={(span) => {
-          commitDraftRowSpan(id, span, cellAnchors);
+          commitRowSpans({ [id]: span }, cellAnchors);
         }}
         onCommitRowBoundary={(topId, topSpan, bottomId, bottomSpan) => {
-          commitDraftRowBoundary(topId, topSpan, bottomId, bottomSpan, cellAnchors);
+          commitRowSpans({ [topId]: topSpan, [bottomId]: bottomSpan }, cellAnchors);
         }}
         onRevertSpans={clearDraftSpans}
         canStepBottomRowSpan={(direction) => canStepRowSpanForTile(id, direction)}
@@ -344,14 +324,8 @@ const Dashboard = () => {
 
   const headerAction = (
     <div className="flex items-center gap-2">
-      <WeatherHeader
-        weather={weather}
-        locationLabel={weatherLocation?.label ?? null}
-        usingBrowserLocation={weatherLocation?.source === "browser"}
-        onLocationChange={handleWeatherLocationChange}
-        onRefresh={handleWeatherRefresh}
-      />
-      <ThemeToggle theme={theme} onChange={handleThemeChange} />
+      <WeatherHeader />
+      <ThemeToggle />
       <LayoutResetButton onReset={resetLayout} />
     </div>
   );
@@ -373,10 +347,10 @@ const Dashboard = () => {
                 bands: rowBands,
                 stepBand: stepRowBand,
                 onDraftBand: (overrides) => {
-                  setDraftRowBand(overrides, cellAnchors);
+                  draftRowSpans(overrides, cellAnchors);
                 },
                 onCommitBand: (overrides) => {
-                  commitDraftRowBand(overrides, cellAnchors);
+                  commitRowSpans(overrides, cellAnchors);
                 },
                 onRevert: clearDraftSpans,
               }
@@ -388,7 +362,7 @@ const Dashboard = () => {
 };
 
 export const App = () => {
-  const { status, error, login } = useAuth();
+  const { status, error, loginFieldError, loginFormAction, loginPending } = useAuth();
 
   if (status === "loading") {
     return (
@@ -400,7 +374,14 @@ export const App = () => {
   }
 
   if (status === "anonymous") {
-    return <LoginForm error={error} onLogin={login} />;
+    return (
+      <LoginForm
+        error={error}
+        fieldError={loginFieldError}
+        formAction={loginFormAction}
+        pending={loginPending}
+      />
+    );
   }
 
   return <Dashboard />;

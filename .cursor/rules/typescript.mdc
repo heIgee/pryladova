@@ -1,7 +1,7 @@
 ---
+alwaysApply: false
 description: TypeScript type-system, module, async, and error-handling standards
 globs: **/*.ts,**/*.tsx,**/*.mts,**/*.cts
-alwaysApply: false
 ---
 
 # TypeScript

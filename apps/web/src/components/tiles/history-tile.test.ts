@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BentoTileSizeProvider } from "@/hooks/use-bento-tile-size";
+import { BentoTileSizeContext } from "@/hooks/use-bento-tile-size";
 import { HistoryTile } from "./history-tile.js";
 
 const dayRange = { from: "2026-08-08T00:00:00.000Z", to: "2026-08-09T00:00:00.000Z" };
@@ -42,7 +42,7 @@ describe("HistoryTile day strip", () => {
     flushSync(() => {
       root.render(
         createElement(
-          BentoTileSizeProvider,
+          BentoTileSizeContext,
           { value: { colSpan: 6, rowSpan: 3 } },
           createElement(HistoryTile, {
             history: {

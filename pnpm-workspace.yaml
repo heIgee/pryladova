@@ -10,3 +10,7 @@ allowBuilds:
   "@swc/core": true
   koffi: true
   lefthook: false
+
+minimumReleaseAgeExclude:
+  - "@tanstack/query-core@5.108.3"
+  - "@tanstack/react-query@5.108.3"

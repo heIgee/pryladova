@@ -1,6 +1,8 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useState, useSyncExternalStore } from "react";
 import { fetchApiRelease } from "@/lib/health";
 import { getPanelPollSnapshot, subscribePanelPoll } from "@/lib/panel-poll";
+import { queryKeys } from "@/lib/query-keys";
 import { readAppRelease, resolveDisplayedRelease } from "@/lib/release";
 
 export const useDisplayedRelease = (): { release: string; title: string } => {
@@ -10,42 +12,25 @@ export const useDisplayedRelease = (): { release: string; title: string } => {
     getPanelPollSnapshot,
   );
   const apiDown = panel.status === "loading" && connectFailed;
-  const [healthSynced, setHealthSynced] = useState(false);
-  const [apiRelease, setApiRelease] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    if (apiDown) {
-      setHealthSynced(false);
-      setApiRelease(undefined);
-      return;
+  const [releaseEpoch, setReleaseEpoch] = useState(0);
+  const [trackedDown, setTrackedDown] = useState(apiDown);
+  const nextEpoch = trackedDown && !apiDown ? releaseEpoch + 1 : releaseEpoch;
+  if (trackedDown !== apiDown) {
+    setTrackedDown(apiDown);
+    if (trackedDown && !apiDown) {
+      setReleaseEpoch(nextEpoch);
     }
+  }
+  const epoch = trackedDown === apiDown ? releaseEpoch : nextEpoch;
 
-    let active = true;
+  const releaseQuery = useQuery({
+    queryKey: queryKeys.apiRelease(epoch),
+    queryFn: fetchApiRelease,
+    enabled: !apiDown,
+  });
 
-    const load = async (): Promise<void> => {
-      try {
-        const release = await fetchApiRelease();
-        if (!active) {
-          return;
-        }
-        setApiRelease(release);
-        setHealthSynced(true);
-      } catch {
-        if (!active) {
-          return;
-        }
-        setHealthSynced(false);
-        setApiRelease(undefined);
-      }
-    };
-
-    void load();
-
-    return () => {
-      active = false;
-    };
-  }, [apiDown]);
-
+  const healthSynced = !apiDown && releaseQuery.isSuccess;
+  const apiRelease = healthSynced ? releaseQuery.data : undefined;
   const buildRelease = readAppRelease();
   const release = resolveDisplayedRelease(buildRelease, { healthSynced, apiRelease });
   const title = healthSynced ? `API release ${apiRelease ?? "—"}` : `Web build ${buildRelease}`;

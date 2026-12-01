@@ -1,7 +1,7 @@
 ---
+alwaysApply: false
 description: Stylesheet tokens, Tailwind v4 theme mapping, and @apply
 globs: **/*.css,**/*.scss,**/*.sass,**/*.less,**/*.pcss
-alwaysApply: false
 ---
 
 # Stylesheets

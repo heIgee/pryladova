@@ -1,7 +1,7 @@
 ---
-description: E2E and API test harness conventions (Playwright, isolation, loading states)
-globs: e2e/**,apps/api/src/test/**,apps/api/src/classification/e2e-*
 alwaysApply: false
+description: E2E and API test harness conventions (Playwright, isolation, loading states)
+globs: **/e2e/**,**/apps/api/src/test/**,**/apps/api/src/classification/e2e-*
 ---
 
 # E2E & test harness

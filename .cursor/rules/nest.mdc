@@ -1,7 +1,7 @@
 ---
+alwaysApply: false
 description: NestJS layers, boundary validation, transports, and provider lifecycle
 globs: **/*.controller.ts,**/*.service.ts,**/*.module.ts,**/*.gateway.ts,**/*.resolver.ts,**/*.guard.ts,**/*.interceptor.ts,**/*.pipe.ts,**/*.filter.ts,**/*.middleware.ts,**/*.decorator.ts,**/*.dto.ts
-alwaysApply: false
 ---
 
 # NestJS

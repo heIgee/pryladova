@@ -1,4 +1,4 @@
-import type { WeatherResponse } from "@pryladova/shared";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import {
   Cloud,
@@ -12,12 +12,14 @@ import {
   RefreshCw,
   Sun,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useWeather } from "@/hooks/use-weather";
 import {
   headerChipClassName,
   headerChipOpenClassName,
   headerIconButtonSmClassName,
 } from "@/lib/header-chrome";
+import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import type { GeocodeResult } from "@/lib/weather";
 import { reverseGeocodeCity, searchWeatherCities } from "@/lib/weather";
@@ -59,9 +61,34 @@ const weatherCodeToIcon = (code: number): LucideIcon => {
 };
 
 const MIN_REFRESH_SPIN_MS = 400;
+const EMPTY_CITY_RESULTS: GeocodeResult[] = [];
+const CITY_SEARCH_DEBOUNCE_MS = 300;
 
 const popoverRowClassName =
-  "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-caption text-foreground transition-colors hover:bg-muted";
+  "flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-caption text-foreground transition-colors hover:bg-muted";
+
+const WEATHER_POPOVER_MARGIN_PX = 16;
+const WEATHER_POPOVER_WIDTH_PX = 288;
+
+type WeatherPopoverPlace = {
+  top: number;
+  left: number;
+  width: number;
+};
+
+export const placeWeatherPopover = (anchor: HTMLElement): WeatherPopoverPlace => {
+  const rect = anchor.getBoundingClientRect();
+  const width = Math.min(
+    WEATHER_POPOVER_WIDTH_PX,
+    window.innerWidth - WEATHER_POPOVER_MARGIN_PX * 2,
+  );
+  const maxLeft = window.innerWidth - WEATHER_POPOVER_MARGIN_PX - width;
+  const left = Math.min(
+    Math.max(WEATHER_POPOVER_MARGIN_PX, rect.right - width),
+    Math.max(WEATHER_POPOVER_MARGIN_PX, maxLeft),
+  );
+  return { top: rect.bottom + 8, left, width };
+};
 
 const WeatherLocationPopover = ({
   locationLabel,
@@ -70,6 +97,7 @@ const WeatherLocationPopover = ({
   onRefresh,
   onLocationChange,
   onClose,
+  place,
 }: {
   locationLabel: string | null;
   canRefresh: boolean;
@@ -77,54 +105,61 @@ const WeatherLocationPopover = ({
   onRefresh: () => void;
   onLocationChange: (location: WeatherLocation) => void;
   onClose: () => void;
+  place: WeatherPopoverPlace | null;
 }) => {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<GeocodeResult[]>([]);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [geoError, setGeoError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const searchGeneration = useRef(0);
   const inputId = useId();
   const listboxId = useId();
   const optionIdPrefix = useId();
   const [activeOptionIndex, setActiveOptionIndex] = useState(-1);
   const listboxRef = useRef<HTMLDivElement>(null);
+  const trimmed = query.trim();
 
   useEffect(() => {
-    const trimmed = query.trim();
     if (trimmed.length < 2) {
-      setResults([]);
-      setSearchError(null);
-      setActiveOptionIndex(-1);
+      setDebouncedQuery("");
       return;
     }
 
     const timer = window.setTimeout(() => {
-      const generation = ++searchGeneration.current;
-      void searchWeatherCities(trimmed)
-        .then((next) => {
-          if (searchGeneration.current !== generation) {
-            return;
-          }
-          setResults(next);
-          setActiveOptionIndex(-1);
-          setSearchError(next.length === 0 ? "No matches" : null);
-        })
-        .catch((error: unknown) => {
-          if (searchGeneration.current !== generation) {
-            return;
-          }
-          const message = error instanceof Error ? error.message : "Search failed";
-          setSearchError(message);
-          setResults([]);
-          setActiveOptionIndex(-1);
-        });
-    }, 300);
+      setDebouncedQuery(trimmed);
+    }, CITY_SEARCH_DEBOUNCE_MS);
 
     return () => {
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [trimmed]);
+
+  const citySearch = useQuery({
+    queryKey: queryKeys.cities(debouncedQuery),
+    queryFn: () => searchWeatherCities(debouncedQuery),
+    enabled: debouncedQuery.length >= 2,
+    placeholderData: keepPreviousData,
+  });
+
+  const results = trimmed.length >= 2 && citySearch.data ? citySearch.data : EMPTY_CITY_RESULTS;
+  const [indexedResults, setIndexedResults] = useState(results);
+  if (indexedResults !== results) {
+    setIndexedResults(results);
+    setActiveOptionIndex(-1);
+  }
+
+  let searchError: string | null = null;
+  if (
+    trimmed.length >= 2 &&
+    debouncedQuery === trimmed &&
+    !citySearch.isFetching &&
+    !citySearch.isPlaceholderData
+  ) {
+    if (citySearch.isError) {
+      searchError = citySearch.error instanceof Error ? citySearch.error.message : "Search failed";
+    } else if (citySearch.isSuccess && citySearch.data.length === 0) {
+      searchError = "No matches";
+    }
+  }
 
   useEffect(() => {
     if (activeOptionIndex < 0 || !listboxRef.current) {
@@ -170,7 +205,11 @@ const WeatherLocationPopover = ({
     <div
       role="dialog"
       aria-label="Weather location"
-      className="absolute top-full right-0 z-20 mt-2 w-[min(18rem,calc(100vw-2rem))] overscroll-contain rounded-xl bg-background p-2.5 shadow-lg ring-1 ring-border/60"
+      className={cn(
+        "fixed z-20 overscroll-contain rounded-xl bg-background p-2.5 shadow-lg ring-1 ring-border/60",
+        place ? null : "invisible",
+      )}
+      style={place ? { top: place.top, left: place.left, width: place.width } : undefined}
     >
       <div
         className={cn(
@@ -228,7 +267,7 @@ const WeatherLocationPopover = ({
         role="combobox"
         aria-controls={listboxId}
         aria-expanded={results.length > 0}
-        className="mb-2 w-full rounded-lg bg-muted px-2 py-1.5 text-caption text-foreground ring-1 ring-border/60 outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
+        className="mb-2 h-10 w-full rounded-lg bg-muted px-3 text-base text-foreground ring-1 ring-border/60 outline-none focus-visible:ring-2 focus-visible:ring-foreground/20"
         aria-activedescendant={
           activeOptionIndex >= 0 && results.length > 0
             ? `${optionIdPrefix}-option-${activeOptionIndex}`
@@ -303,24 +342,43 @@ const WeatherLocationPopover = ({
   );
 };
 
-export const WeatherHeader = ({
-  weather,
-  locationLabel,
-  usingBrowserLocation: _usingBrowserLocation = false,
-  onLocationChange,
-  onRefresh,
-}: {
-  weather: WeatherResponse;
-  locationLabel: string | null;
-  usingBrowserLocation?: boolean;
-  onLocationChange: (location: WeatherLocation) => void;
-  onRefresh: () => Promise<void>;
-}) => {
+export const WeatherHeader = () => {
+  const {
+    weather,
+    weatherLocation,
+    handleLocationChange,
+    handleRefresh: refreshWeather,
+  } = useWeather();
+  const locationLabel = weatherLocation?.label ?? null;
   const [open, setOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<HTMLButtonElement>(null);
+  const [place, setPlace] = useState<WeatherPopoverPlace | null>(null);
   const refreshGeneration = useRef(0);
   const refreshTimer = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const update = (): void => {
+      const anchor = anchorRef.current;
+      if (!anchor) {
+        return;
+      }
+      setPlace(placeWeatherPopover(anchor));
+    };
+
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) {
@@ -398,7 +456,7 @@ export const WeatherHeader = ({
     const startedAt = Date.now();
     setRefreshing(true);
 
-    void onRefresh().finally(() => {
+    void refreshWeather().finally(() => {
       const elapsed = Date.now() - startedAt;
       const finish = (): void => {
         if (refreshGeneration.current === generation) {
@@ -430,6 +488,7 @@ export const WeatherHeader = ({
   return (
     <div ref={rootRef} className="relative">
       <button
+        ref={anchorRef}
         type="button"
         className={open ? headerChipOpenClassName : headerChipClassName}
         aria-expanded={open}
@@ -448,10 +507,11 @@ export const WeatherHeader = ({
           canRefresh={canRefresh}
           refreshing={refreshing}
           onRefresh={handleRefresh}
-          onLocationChange={onLocationChange}
+          onLocationChange={handleLocationChange}
           onClose={() => {
             setOpen(false);
           }}
+          place={place}
         />
       ) : null}
     </div>

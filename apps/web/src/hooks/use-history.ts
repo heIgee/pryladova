@@ -1,11 +1,18 @@
-import type { HistoryEntry, HistorySpan, TelemetryState } from "@pryladova/shared";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { HistoryEntry, HistoryResponse, HistorySpan, TelemetryState } from "@pryladova/shared";
+import { useQuery } from "@tanstack/react-query";
+import {
+  startTransition,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   clampHistoryDayOffset,
   fetchHistory,
   formatLocalDayLabel,
   HISTORY_DAY_LOOKBACK,
-  localDayKey,
   localDayUtcRange,
   shiftLocalDay,
 } from "@/lib/history";
@@ -21,7 +28,10 @@ import {
   type HistorySession,
   projectLiveHistory,
   projectLiveSpans,
+  STALE_INPUT_MS,
+  type TelemetryFocus,
 } from "@/lib/history-live";
+import { queryKeys } from "@/lib/query-keys";
 import { getWallClockMs, getWallClockServerMs, subscribeWallClock } from "@/lib/wall-clock";
 
 export type HistoryState =
@@ -29,6 +39,17 @@ export type HistoryState =
   | { status: "ready"; label: string; entries: HistoryEntry[]; spans: HistorySpan[] }
   | { status: "empty"; label: string }
   | { status: "error"; message: string };
+
+type HistorySnapshot = {
+  result: HistoryResponse;
+  snapshotAtMs: number;
+  focus: TelemetryFocus | null;
+};
+
+type HistoryFetchState =
+  | { kind: "idle" }
+  | { kind: "error"; message: string; label: string }
+  | { kind: "ready"; session: HistorySession; label: string };
 
 const projectState = (
   session: HistorySession,
@@ -48,10 +69,25 @@ const projectState = (
   };
 };
 
+const noopSubscribe = () => () => {};
+
+const focusFrom = (telemetry: TelemetryState | null): TelemetryFocus | null =>
+  telemetry ? { appName: telemetry.appName, capturedAt: telemetry.capturedAt } : null;
+
+const sessionFromSnapshot = (snapshot: HistorySnapshot, dayEndIso: string): HistorySession =>
+  createHistorySession(
+    snapshot.result.entries,
+    snapshot.snapshotAtMs,
+    snapshot.focus,
+    snapshot.result.spans,
+    Date.parse(dayEndIso),
+  );
+
 export const useHistory = (
   enabled: boolean,
   telemetry: TelemetryState | null,
   liveCapMs: number | null = null,
+  streamConnected = true,
 ) => {
   const dayOffset = useSyncExternalStore(
     subscribeHistoryDayOffset,
@@ -59,156 +95,151 @@ export const useHistory = (
     getHistoryDayOffsetServerSnapshot,
   );
   const nowMs = useSyncExternalStore(
-    enabled ? subscribeWallClock : () => () => {},
+    enabled ? subscribeWallClock : noopSubscribe,
     getWallClockMs,
     getWallClockServerMs,
   );
-  const [fetchState, setFetchState] = useState<
-    | { kind: "idle" }
-    | { kind: "loading"; label: string }
-    | { kind: "error"; message: string; label: string }
-    | { kind: "ready"; session: HistorySession; label: string }
-  >({ kind: "idle" });
+  const [fetchState, setFetchState] = useState<HistoryFetchState>({ kind: "idle" });
   const [refreshing, setRefreshing] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [, setSessionRevision] = useState(0);
-  const sessionRef = useRef<HistorySession | null>(null);
-  const todayKeyRef = useRef("");
-  const loadGenerationRef = useRef(0);
   const telemetryRef = useRef(telemetry);
-  telemetryRef.current = telemetry;
+  const wasStreamConnectedRef = useRef(streamConnected);
 
-  const publishSession = (session: HistorySession) => {
-    sessionRef.current = session;
-    setSessionRevision((revision) => revision + 1);
-  };
-  const publishSessionRef = useRef(publishSession);
-  publishSessionRef.current = publishSession;
+  useEffect(() => {
+    telemetryRef.current = telemetry;
+  }, [telemetry]);
 
   const calendarNow = new Date(nowMs);
   const selectedDay = shiftLocalDay(dayOffset, calendarNow);
   const dayLabel = formatLocalDayLabel(selectedDay);
   const isToday = dayOffset === 0;
   const dayRange = localDayUtcRange(selectedDay);
+  const { from, to } = dayRange;
 
-  const loadSnapshot = async (options?: { manual?: boolean }) => {
-    if (!enabled) {
-      return;
-    }
-
-    const generation = loadGenerationRef.current + 1;
-    loadGenerationRef.current = generation;
-    sessionRef.current = null;
-    const offset = readHistoryDayOffsetFromUrl();
-    const day = shiftLocalDay(offset, new Date());
-    const label = formatLocalDayLabel(day);
-    if (offset === 0) {
-      todayKeyRef.current = localDayKey(new Date());
-    }
-
-    if (options?.manual) {
-      setRefreshing(true);
-    } else {
-      setRefreshing(false);
-      setFetchState({ kind: "loading", label });
-    }
-
-    const { from, to } = localDayUtcRange(day);
-    const snapshotAtMs = Date.now();
-    const liveTelemetry = offset === 0 ? telemetryRef.current : null;
-
-    try {
+  const historyQuery = useQuery({
+    queryKey: queryKeys.history(from, to),
+    enabled,
+    // Closed days stay cached for the session. Today is fresh for the idle
+    // window, so stepping away and back does not refetch; a later return does.
+    // gcTime keeps an off-screen day in cache — the default drops it after 5
+    // minutes even when the snapshot is still fresh. Manual refresh always
+    // hits the network.
+    staleTime: isToday ? STALE_INPUT_MS : Number.POSITIVE_INFINITY,
+    gcTime: Number.POSITIVE_INFINITY,
+    queryFn: async (): Promise<HistorySnapshot> => {
+      const snapshotAtMs = Date.now();
+      const focus = dayOffset === 0 ? focusFrom(telemetryRef.current) : null;
       const result = await fetchHistory(from, to);
-      if (generation !== loadGenerationRef.current) {
-        return;
-      }
-      setHasLoaded(true);
-      const session = createHistorySession(
-        result.entries,
-        snapshotAtMs,
-        liveTelemetry
-          ? { appName: liveTelemetry.appName, capturedAt: liveTelemetry.capturedAt }
-          : null,
-        result.spans,
-        Date.parse(to),
-      );
-      publishSession(session);
-      setFetchState({ kind: "ready", label, session });
-    } catch (error: unknown) {
-      if (generation !== loadGenerationRef.current) {
-        return;
-      }
-      const message = error instanceof Error ? error.message : "Unknown error";
-      setFetchState({ kind: "error", message, label });
-    } finally {
-      if (options?.manual && generation === loadGenerationRef.current) {
-        setRefreshing(false);
-      }
-    }
-  };
+      return { result, snapshotAtMs, focus };
+    },
+  });
 
-  const refreshHistory = async (): Promise<void> => {
-    await loadSnapshot({ manual: true });
-  };
-
-  const stepDay = (direction: -1 | 1) => {
-    writeHistoryDayOffsetToUrl(clampHistoryDayOffset(dayOffset + direction));
-  };
-
-  const loadSnapshotRef = useRef(loadSnapshot);
-  loadSnapshotRef.current = loadSnapshot;
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: dayOffset must retrigger fetch when the URL history day changes; loadSnapshot reads the URL.
   useEffect(() => {
     if (!enabled) {
-      sessionRef.current = null;
       setHasLoaded(false);
       setFetchState({ kind: "idle" });
       return;
     }
 
-    void loadSnapshotRef.current();
-  }, [enabled, dayOffset]);
-
-  useEffect(() => {
-    if (!enabled || !isToday) {
+    if (historyQuery.isFetching) {
       return;
     }
 
-    const checkRollover = (): void => {
-      const key = localDayKey(new Date());
-      if (key !== todayKeyRef.current) {
-        todayKeyRef.current = key;
-        void loadSnapshotRef.current();
-      }
-    };
-
-    const timer = window.setInterval(checkRollover, 1_000);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, [enabled, isToday]);
-
-  useEffect(() => {
-    if (!enabled || !isToday || !telemetry || !sessionRef.current) {
+    if (historyQuery.isError) {
+      const message =
+        historyQuery.error instanceof Error ? historyQuery.error.message : "Unknown error";
+      setFetchState({ kind: "error", message, label: dayLabel });
       return;
     }
 
-    publishSessionRef.current(applyTelemetryUpdate(sessionRef.current, telemetry));
-  }, [enabled, isToday, telemetry]);
+    // dataUpdatedAt moves on a manual refetch when the payload is unchanged.
+    if (!historyQuery.data || historyQuery.dataUpdatedAt === 0) {
+      return;
+    }
+
+    setHasLoaded(true);
+    setFetchState({
+      kind: "ready",
+      label: dayLabel,
+      session: sessionFromSnapshot(historyQuery.data, to),
+    });
+  }, [
+    enabled,
+    historyQuery.data,
+    historyQuery.dataUpdatedAt,
+    historyQuery.isFetching,
+    historyQuery.isError,
+    historyQuery.error,
+    dayLabel,
+    to,
+  ]);
+
+  useEffect(() => {
+    if (!enabled || !isToday || !telemetry) {
+      return;
+    }
+
+    startTransition(() => {
+      setFetchState((current) =>
+        current.kind === "ready" && current.label === dayLabel
+          ? {
+              ...current,
+              session: applyTelemetryUpdate(current.session, {
+                appName: telemetry.appName,
+                capturedAt: telemetry.capturedAt,
+              }),
+            }
+          : current,
+      );
+    });
+  }, [enabled, isToday, telemetry, dayLabel]);
+
+  const refetchOnReconnect = useEffectEvent(() => {
+    if (historyQuery.isError && !historyQuery.isFetching) {
+      void historyQuery.refetch();
+    }
+  });
+
+  useEffect(() => {
+    const wasConnected = wasStreamConnectedRef.current;
+    wasStreamConnectedRef.current = streamConnected;
+    if (enabled && !wasConnected && streamConnected) {
+      refetchOnReconnect();
+    }
+  }, [enabled, streamConnected]);
+
+  const refreshHistory = async (): Promise<void> => {
+    setRefreshing(true);
+    try {
+      await historyQuery.refetch();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const stepDay = (direction: -1 | 1) => {
+    startTransition(() => {
+      writeHistoryDayOffsetToUrl(clampHistoryDayOffset(dayOffset + direction));
+    });
+  };
+
+  const awaitingSnapshot = enabled && historyQuery.isPending && !refreshing;
+  const cachedSnapshot =
+    historyQuery.data && historyQuery.dataUpdatedAt !== 0 && !historyQuery.isError
+      ? historyQuery.data
+      : null;
 
   let history: HistoryState;
   if (!enabled) {
     history = { status: "empty", label: dayLabel };
-  } else if (fetchState.kind === "loading") {
+  } else if (awaitingSnapshot) {
     history = { status: "loading" };
-  } else if (fetchState.kind === "error") {
-    history =
-      fetchState.label === dayLabel
-        ? { status: "error", message: fetchState.message }
-        : { status: "loading" };
-  } else if (fetchState.kind === "ready" && fetchState.label === dayLabel && sessionRef.current) {
-    history = projectState(sessionRef.current, dayLabel, nowMs, liveCapMs);
+  } else if (fetchState.kind === "error" && fetchState.label === dayLabel) {
+    history = { status: "error", message: fetchState.message };
+  } else if (fetchState.kind === "ready" && fetchState.label === dayLabel) {
+    history = projectState(fetchState.session, dayLabel, nowMs, liveCapMs);
+  } else if (cachedSnapshot) {
+    history = projectState(sessionFromSnapshot(cachedSnapshot, to), dayLabel, nowMs, liveCapMs);
   } else {
     history = { status: "loading" };
   }

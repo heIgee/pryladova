@@ -1,7 +1,7 @@
 ---
+alwaysApply: false
 description: Markup, accessibility, Tailwind classes, and UI states for React + Tailwind v4 + shadcn/ui
 globs: **/*.tsx,**/*.jsx
-alwaysApply: false
 ---
 
 # Web UI

@@ -1,42 +1,24 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageHeader, Shell } from "@/components/layout/shell";
 import { Card, CardContent } from "@/components/ui/card";
 
 type LoginFormProps = {
   error: string | null;
-  onLogin: (password: string) => Promise<void>;
+  fieldError: string | null;
+  formAction: (payload: FormData) => void;
+  pending: boolean;
 };
 
-export const LoginForm = ({ error, onLogin }: LoginFormProps) => {
+export const LoginForm = ({ error, fieldError, formAction, pending }: LoginFormProps) => {
   const [password, setPassword] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const shownError = error ?? localError;
+  const shownError = error ?? (password.length === 0 ? fieldError : null);
 
   useEffect(() => {
-    if (error) {
+    if (error || fieldError) {
       passwordRef.current?.focus();
     }
-  }, [error]);
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    if (submitting) {
-      return;
-    }
-    if (password.length === 0) {
-      setLocalError("Enter a password");
-      passwordRef.current?.focus();
-      return;
-    }
-
-    setLocalError(null);
-    setSubmitting(true);
-    void onLogin(password).finally(() => {
-      setSubmitting(false);
-    });
-  };
+  }, [error, fieldError]);
 
   return (
     <Shell centered>
@@ -44,7 +26,7 @@ export const LoginForm = ({ error, onLogin }: LoginFormProps) => {
         <PageHeader />
         <Card>
           <CardContent inset="login" className="flex flex-col gap-4">
-            <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+            <form className="flex flex-col gap-4" action={formAction}>
               <label className="flex flex-col gap-2">
                 <span className="text-caption text-muted-foreground">Password</span>
                 <input
@@ -55,7 +37,6 @@ export const LoginForm = ({ error, onLogin }: LoginFormProps) => {
                   value={password}
                   onChange={(event) => {
                     setPassword(event.target.value);
-                    setLocalError(null);
                   }}
                   className="h-10 rounded-lg border border-border bg-background px-3 text-base ring-offset-background outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
@@ -67,7 +48,7 @@ export const LoginForm = ({ error, onLogin }: LoginFormProps) => {
               ) : null}
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={pending}
                 className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity disabled:opacity-50"
               >
                 Sign in

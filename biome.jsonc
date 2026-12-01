@@ -16,7 +16,10 @@
       "!!**/build",
       "!!**/playwright-report",
       "!!**/test-results",
-      "!!**/blob-report"
+      "!!**/blob-report",
+      "!.rulesync",
+      "!.agents",
+      "!.cursor"
     ]
   },
   "formatter": {
@@ -141,6 +144,27 @@
           "performance": {
             "noBarrelFile": "off",
             "noReExportAll": "off"
+          }
+        }
+      }
+    },
+    {
+      // React 19 + React Compiler are always enabled in apps/web.
+      "includes": ["apps/web/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react": {
+                    "importNames": ["forwardRef", "memo", "useCallback", "useMemo"],
+                    "message": "React 19 + React Compiler: pass ref as a prop and skip manual memoization."
+                  }
+                }
+              }
+            }
           }
         }
       }

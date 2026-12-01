@@ -6,7 +6,8 @@
   },
   "packageManager": "pnpm@12.21.0",
   "scripts": {
-    "prepare": "lefthook install",
+    "prepare": "lefthook install && pnpm rules:sync",
+    "rules:sync": "rulesync generate && rulesync gitignore",
     "typecheck": "turbo run typecheck",
     "build": "turbo run build",
     "check": "turbo run typecheck lint build",
@@ -36,6 +37,7 @@
     "concurrently": "^10.0.3",
     "knip": "^6.23.0",
     "lefthook": "^2.1.9",
+    "rulesync": "^43.11.0",
     "supabase": "^2.113.0",
     "turbo": "^2.10.9",
     "vitest": "^4.1.10",
