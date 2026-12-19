@@ -11,6 +11,7 @@ import { generateObject } from "ai";
 import { ConfigService } from "../config.service.js";
 import { SupabaseService } from "../persistence/supabase.service.js";
 import { SettingsService } from "../settings/settings.service.js";
+import { createCircuitBreaker, UPSTREAM_LLM_TIMEOUT_MS } from "../upstream/upstream.logic.js";
 import {
   normalizeClassificationCacheTitle,
   parseClassificationCacheRow,
@@ -35,6 +36,7 @@ const escapePromptField = (value: string): string =>
 @Injectable()
 export class ClassificationService {
   private readonly logger = new Logger(ClassificationService.name);
+  private readonly geminiBreaker = createCircuitBreaker();
   private readonly cache = new Map<string, WindowClassification>();
   private warnedMissingKey = false;
   private schemaMissingLogged = false;
@@ -128,17 +130,20 @@ export class ClassificationService {
       const google = createGoogleGenerativeAI({ apiKey: config.geminiApiKey });
       const safeAppName = escapePromptField(appName);
       const safeWindowTitle = escapePromptField(windowTitle);
-      const { object } = await generateObject({
-        model: google(config.geminiModel),
-        schema: windowClassificationSchema,
-        prompt: `Analyze the following active window.
+      const { object } = await this.geminiBreaker.execute(() =>
+        generateObject({
+          model: google(config.geminiModel),
+          schema: windowClassificationSchema,
+          abortSignal: AbortSignal.timeout(UPSTREAM_LLM_TIMEOUT_MS),
+          prompt: `Analyze the following active window.
 Application name (from OS): "${safeAppName}"
 Window title: "${safeWindowTitle}"
 
 Categorize it strictly into one of the allowed categories.
 Extract the base application name without extra document titles.
 For workRelated: use "yes" only when clearly work/dev; "no" when clearly personal or leisure; "maybe" when ambiguous (e.g. generic browsing, mixed personal/work browser profile, title lacks enough context).`,
-      });
+        }),
+      );
 
       const elapsedMs = Math.round(performance.now() - started);
       this.storeMemoryCacheHit(cacheKey, object);

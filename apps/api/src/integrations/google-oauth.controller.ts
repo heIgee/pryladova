@@ -3,7 +3,6 @@ import {
   Get,
   HttpCode,
   Post,
-  Query,
   Req,
   Res,
   ServiceUnavailableException,
@@ -13,9 +12,12 @@ import {
   GOOGLE_CALLBACK_ROUTE,
   GOOGLE_CONNECT_ROUTE,
   GOOGLE_DISCONNECT_ROUTE,
+  googleCallbackQuerySchema,
+  googleConnectQuerySchema,
 } from "@pryladova/shared";
 import { Public } from "../auth/public.decorator.js";
 import { ConfigService } from "../config.service.js";
+import { ZodQuery } from "../http/zod.decorators.js";
 import { SettingsService } from "../settings/settings.service.js";
 import { GoogleAccountService } from "./google-account.service.js";
 import {
@@ -68,9 +70,11 @@ export class GoogleOauthController {
   @Post(GOOGLE_CONNECT_ROUTE)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   connect(
-    @Query("reconnect") reconnectRaw: string | undefined,
+    @ZodQuery(googleConnectQuerySchema) query: unknown,
     @Res({ passthrough: true }) response: OAuthHttpResponse,
   ): void {
+    const parsedQuery = googleConnectQuerySchema.parse(query);
+
     const { sessionSecret, googleClientId, googleRedirectUri, integrationEncryptionKey, runtime } =
       this.configService.config;
 
@@ -102,7 +106,7 @@ export class GoogleOauthController {
     );
 
     const promptConsent =
-      parseReconnect(reconnectRaw) ||
+      parseReconnect(parsedQuery.reconnect) ||
       !this.settingsService.hasGoogleRefreshTokenEncrypted() ||
       !this.settingsService.getGoogleAccountEmail();
     const authUrl = buildGoogleAuthUrl({
@@ -120,39 +124,48 @@ export class GoogleOauthController {
   @Get(GOOGLE_CALLBACK_ROUTE)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   async callback(
-    @Query("code") code: string | undefined,
-    @Query("state") state: string | undefined,
-    @Query("error") googleError: string | undefined,
+    @ZodQuery(googleCallbackQuerySchema) query: unknown,
     @Req() request: OAuthHttpRequest,
     @Res({ passthrough: true }) response: OAuthHttpResponse,
   ): Promise<void> {
+    const parsedQuery = googleCallbackQuerySchema.parse(query);
+
     const { sessionSecret, runtime } = this.configService.config;
     const cookieValue = readOAuthStateCookie(request);
     const oauthCookie = decodeOAuthStateCookie(cookieValue, sessionSecret ?? "");
     clearOAuthStateCookie(response, runtime.isProduction);
 
-    if (!sessionSecret || !oauthCookie || !state || !verifyOAuthStateToken(state, sessionSecret)) {
+    const callbackState = parsedQuery.state;
+    const callbackCode = parsedQuery.code;
+    const callbackError = parsedQuery.error;
+
+    if (
+      !sessionSecret ||
+      !oauthCookie ||
+      !callbackState ||
+      !verifyOAuthStateToken(callbackState, sessionSecret)
+    ) {
       response.status(400).send("Invalid OAuth state");
       return;
     }
 
-    if (oauthCookie.state !== state) {
+    if (oauthCookie.state !== callbackState) {
       response.status(400).send("OAuth state mismatch");
       return;
     }
 
-    if (googleError) {
+    if (callbackError) {
       response.redirect("/?google_oauth=denied");
       return;
     }
 
-    if (!code) {
+    if (!callbackCode) {
       response.redirect("/?google_oauth=missing_code");
       return;
     }
 
     const redirectPath = await this.googleOauthCallbackService.finishAuthorization(
-      code,
+      callbackCode,
       oauthCookie.codeVerifier,
     );
     response.redirect(redirectPath);

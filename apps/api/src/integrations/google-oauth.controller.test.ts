@@ -127,7 +127,7 @@ describe("GoogleOauthController.connect", () => {
     const { controller } = await createController();
     const { response, recorded } = createResponse();
 
-    controller.connect(undefined, response);
+    controller.connect({}, response);
 
     const cookie = decodeOAuthStateCookie(recorded.cookies[GOOGLE_OAUTH_STATE_COOKIE], SECRET);
     expect(cookie?.codeVerifier).toBeTruthy();
@@ -145,8 +145,8 @@ describe("GoogleOauthController.connect", () => {
     const forcedResponse = createResponse();
     const quietResponse = createResponse();
 
-    forced.controller.connect(undefined, forcedResponse.response);
-    quiet.controller.connect(undefined, quietResponse.response);
+    forced.controller.connect({}, forcedResponse.response);
+    quiet.controller.connect({}, quietResponse.response);
 
     expect(new URL(forcedResponse.recorded.redirects[0] ?? "").searchParams.get("prompt")).toBe(
       "consent",
@@ -166,7 +166,7 @@ describe("GoogleOauthController.connect", () => {
     const { controller } = await createController(overrides);
     const { response, recorded } = createResponse();
 
-    expect(() => controller.connect(undefined, response)).toThrow(ServiceUnavailableException);
+    expect(() => controller.connect({}, response)).toThrow(ServiceUnavailableException);
     expect(recorded.redirects).toEqual([]);
   });
 });
@@ -183,7 +183,7 @@ describe("GoogleOauthController.callback", () => {
     for (const request of [requestWithCookie(undefined), requestWithCookie("forged.cookie")]) {
       const { response, recorded } = createResponse();
       // biome-ignore lint/performance/noAwaitInLoops: each cookie is a separate response assertion
-      await controller.callback("code", state, undefined, request, response);
+      await controller.callback({ code: "code", state }, request, response);
       expect(recorded.statusCode).toBe(400);
       expect(recorded.cleared).toContain(GOOGLE_OAUTH_STATE_COOKIE);
     }
@@ -196,7 +196,7 @@ describe("GoogleOauthController.callback", () => {
     const otherState = createOAuthStateToken(SECRET);
     const { response, recorded } = createResponse();
 
-    await controller.callback("code", otherState, undefined, request, response);
+    await controller.callback({ code: "code", state: otherState }, request, response);
 
     expect(recorded.statusCode).toBe(400);
     expect(recorded.body).toBe("OAuth state mismatch");
@@ -209,9 +209,7 @@ describe("GoogleOauthController.callback", () => {
     const denied = validCallbackRequest();
     const deniedResponse = createResponse();
     await controller.callback(
-      undefined,
-      denied.state,
-      "access_denied",
+      { state: denied.state, error: "access_denied" },
       denied.request,
       deniedResponse.response,
     );
@@ -219,13 +217,7 @@ describe("GoogleOauthController.callback", () => {
 
     const missing = validCallbackRequest();
     const missingResponse = createResponse();
-    await controller.callback(
-      undefined,
-      missing.state,
-      undefined,
-      missing.request,
-      missingResponse.response,
-    );
+    await controller.callback({ state: missing.state }, missing.request, missingResponse.response);
     expect(missingResponse.recorded.redirects).toEqual(["/?google_oauth=missing_code"]);
   });
 
@@ -234,7 +226,7 @@ describe("GoogleOauthController.callback", () => {
     const { state, request } = validCallbackRequest();
     const { response, recorded } = createResponse();
 
-    await controller.callback("auth-code", state, undefined, request, response);
+    await controller.callback({ code: "auth-code", state }, request, response);
 
     expect(token.exchangeAuthorizationCode).toHaveBeenCalledWith("auth-code", "verifier");
     expect(settings.saveGoogleRefreshTokenEncrypted).toHaveBeenCalledWith("enc:refresh");
@@ -249,7 +241,7 @@ describe("GoogleOauthController.callback", () => {
     const { state, request } = validCallbackRequest();
     const { response, recorded } = createResponse();
 
-    await controller.callback("auth-code", state, undefined, request, response);
+    await controller.callback({ code: "auth-code", state }, request, response);
 
     expect(recorded.redirects).toEqual(["/?google_oauth=persist_failed"]);
   });
@@ -267,7 +259,7 @@ describe("GoogleOauthController.callback", () => {
     const { state, request } = validCallbackRequest();
     const { response, recorded } = createResponse();
 
-    await controller.callback("auth-code", state, undefined, request, response);
+    await controller.callback({ code: "auth-code", state }, request, response);
 
     expect(recorded.redirects).toEqual(["/?google_oauth=missing_refresh"]);
   });
@@ -283,7 +275,7 @@ describe("GoogleOauthController.callback", () => {
     const { state, request } = validCallbackRequest();
     const { response, recorded } = createResponse();
 
-    await controller.callback("auth-code", state, undefined, request, response);
+    await controller.callback({ code: "auth-code", state }, request, response);
 
     expect(recorded.redirects).toEqual(["/?google_oauth=exchange_failed"]);
   });

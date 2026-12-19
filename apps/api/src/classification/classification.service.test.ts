@@ -205,6 +205,18 @@ describe("ClassificationService", () => {
     expect(call.prompt).toContain('Title with \\"quotes\\"');
   });
 
+  it("passes a 20s abort signal to Gemini", async () => {
+    const { service, settingsService } = await createService();
+    settingsService.applySettings({ classificationEnabled: true });
+    await service.classify("Code", "app.tsx");
+    const call: unknown = generateObjectMock.mock.calls[0]?.[0];
+    expect(call).toEqual(
+      expect.objectContaining({
+        abortSignal: expect.any(AbortSignal),
+      }),
+    );
+  });
+
   it("returns null when Gemini fails", async () => {
     generateObjectMock.mockRejectedValueOnce(new Error("upstream failure"));
     const { service, settingsService } = await createService();

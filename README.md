@@ -44,6 +44,8 @@ pnpm dev:api
 
 Copy `apps/api/.env.example` to `apps/api/.env`. Variable names and local dev fixtures live only in that file. `INGEST_SECRET` must match the agent.
 
+`GET /api/health` and `GET /api/health/live` report process liveness. `GET /api/health/ready` returns 503 until Supabase is configured and a `hub_settings` ping succeeds. Production logs are JSON via nestjs-pino; each HTTP response echoes `x-correlation-id`.
+
 Supabase holds activity history, classification cache, and hub settings (including encrypted Google OAuth tokens). After pulling schema changes, run `pnpm db:push`. Google Calendar/Tasks: set OAuth vars per `apps/api/.env.example`, push migrations, then connect from the panel tiles.
 
 When `GEMINI_API_KEY` is missing or the LLM call fails, telemetry is still stored with `classificationStatus: "failed"`.

@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Query } from "@nestjs/common";
+import { BadRequestException, Controller, Get } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import {
   type GeocodeCity,
@@ -9,7 +9,11 @@ import {
   WEATHER_REVERSE_ROUTE,
   WEATHER_ROUTE,
   type WeatherResponse,
+  weatherCitiesQuerySchema,
+  weatherQuerySchema,
+  weatherReverseQuerySchema,
 } from "@pryladova/shared";
+import { ZodQuery } from "../http/zod.decorators.js";
 import { WeatherService } from "./weather.service.js";
 
 const parseCoord = (value: string | undefined): number | undefined => {
@@ -28,34 +32,30 @@ export class WeatherController {
 
   @Get(WEATHER_ROUTE)
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
-  async getWeather(
-    @Query("lat") latRaw?: string,
-    @Query("lon") lonRaw?: string,
-    @Query("refresh") refreshRaw?: string,
-  ): Promise<WeatherResponse> {
+  async getWeather(@ZodQuery(weatherQuerySchema) query: unknown): Promise<WeatherResponse> {
+    const parsed = weatherQuerySchema.parse(query);
     const response = await this.weatherService.getWeather(
-      parseCoord(latRaw),
-      parseCoord(lonRaw),
-      parseRefresh(refreshRaw),
+      parseCoord(parsed.lat),
+      parseCoord(parsed.lon),
+      parseRefresh(parsed.refresh),
     );
     return parseWeatherResponse(response);
   }
 
   @Get(WEATHER_CITIES_ROUTE)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  async searchCities(@Query("q") queryRaw?: string): Promise<GeocodeCity[]> {
-    const results = await this.weatherService.searchCities(queryRaw?.trim() ?? "");
+  async searchCities(@ZodQuery(weatherCitiesQuerySchema) query: unknown): Promise<GeocodeCity[]> {
+    const parsed = weatherCitiesQuerySchema.parse(query);
+    const results = await this.weatherService.searchCities(parsed.q?.trim() ?? "");
     return parseGeocodeCitiesResponse(results);
   }
 
   @Get(WEATHER_REVERSE_ROUTE)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  async reverseGeocode(
-    @Query("lat") latRaw?: string,
-    @Query("lon") lonRaw?: string,
-  ): Promise<GeocodeCity> {
-    const lat = parseCoord(latRaw);
-    const lon = parseCoord(lonRaw);
+  async reverseGeocode(@ZodQuery(weatherReverseQuerySchema) query: unknown): Promise<GeocodeCity> {
+    const parsed = weatherReverseQuerySchema.parse(query);
+    const lat = parseCoord(parsed.lat);
+    const lon = parseCoord(parsed.lon);
     if (lat === undefined || lon === undefined) {
       throw new BadRequestException("lat and lon query parameters are required");
     }

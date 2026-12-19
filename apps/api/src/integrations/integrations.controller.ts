@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from "@nestjs/common";
+import { Controller, Get } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import {
   GITHUB_STATUS_ROUTE,
@@ -11,9 +11,11 @@ import {
   parseGoogleCalendarStatusResponse,
   parseGoogleTasksStatusResponse,
   parseSteamStatusResponse,
+  refreshQuerySchema,
   STEAM_STATUS_ROUTE,
   type SteamStatusResponse,
 } from "@pryladova/shared";
+import { ZodQuery } from "../http/zod.decorators.js";
 import { GithubService } from "./github.service.js";
 import { GoogleCalendarService } from "./google-calendar.service.js";
 import { GoogleTasksService } from "./google-tasks.service.js";
@@ -32,33 +34,39 @@ export class IntegrationsController {
 
   @Get(GITHUB_STATUS_ROUTE)
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
-  async getGithubStatus(@Query("refresh") refreshRaw?: string): Promise<GithubStatusResponse> {
-    const response = await this.githubService.getStatus(parseRefresh(refreshRaw));
+  async getGithubStatus(
+    @ZodQuery(refreshQuerySchema) query: unknown,
+  ): Promise<GithubStatusResponse> {
+    const parsed = refreshQuerySchema.parse(query);
+    const response = await this.githubService.getStatus(parseRefresh(parsed.refresh));
     return parseGithubStatusResponse(response);
   }
 
   @Get(STEAM_STATUS_ROUTE)
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
-  async getSteamStatus(@Query("refresh") refreshRaw?: string): Promise<SteamStatusResponse> {
-    const response = await this.steamService.getStatus(parseRefresh(refreshRaw));
+  async getSteamStatus(@ZodQuery(refreshQuerySchema) query: unknown): Promise<SteamStatusResponse> {
+    const parsed = refreshQuerySchema.parse(query);
+    const response = await this.steamService.getStatus(parseRefresh(parsed.refresh));
     return parseSteamStatusResponse(response);
   }
 
   @Get(GOOGLE_CALENDAR_STATUS_ROUTE)
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async getGoogleCalendarStatus(
-    @Query("refresh") refreshRaw?: string,
+    @ZodQuery(refreshQuerySchema) query: unknown,
   ): Promise<GoogleCalendarStatusResponse> {
-    const response = await this.googleCalendarService.getStatus(parseRefresh(refreshRaw));
+    const parsed = refreshQuerySchema.parse(query);
+    const response = await this.googleCalendarService.getStatus(parseRefresh(parsed.refresh));
     return parseGoogleCalendarStatusResponse(response);
   }
 
   @Get(GOOGLE_TASKS_STATUS_ROUTE)
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async getGoogleTasksStatus(
-    @Query("refresh") refreshRaw?: string,
+    @ZodQuery(refreshQuerySchema) query: unknown,
   ): Promise<GoogleTasksStatusResponse> {
-    const response = await this.googleTasksService.getStatus(parseRefresh(refreshRaw));
+    const parsed = refreshQuerySchema.parse(query);
+    const response = await this.googleTasksService.getStatus(parseRefresh(parsed.refresh));
     return parseGoogleTasksStatusResponse(response);
   }
 }

@@ -8,6 +8,7 @@ import {
   SCHEMA_MISSING_MESSAGE,
 } from "@pryladova/shared";
 import { ConfigService } from "../config.service.js";
+import { rethrowIfMappedPostgresError } from "../http/postgres-error.js";
 import { SupabaseService } from "../persistence/supabase.service.js";
 
 @Injectable()
@@ -64,6 +65,7 @@ export class SettingsService implements OnModuleInit {
 
       return true;
     } catch (error: unknown) {
+      rethrowIfMappedPostgresError(error);
       this.logPersistenceFailure("settings persist", error);
       return false;
     }

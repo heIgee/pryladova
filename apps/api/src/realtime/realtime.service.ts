@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, type OnApplicationShutdown, type OnModuleDestroy } from "@nestjs/common";
 import {
   type HostPayload,
   hostPayloadForPanelWs,
@@ -7,23 +7,61 @@ import {
   type TelemetryState,
 } from "@pryladova/shared";
 import WebSocket from "ws";
+import {
+  type ClosableSocket,
+  closeSocketsAndWait,
+  WEBSOCKET_DRAIN_REASON,
+  WEBSOCKET_GOING_AWAY,
+} from "./websocket-drain.js";
 
-export type PanelSocket = {
+export type PanelSocket = ClosableSocket & {
   readyState: number;
   send(data: string): void;
-  close(code?: number, reason?: string): void;
 };
 
 @Injectable()
-export class RealtimeService {
+export class RealtimeService implements OnModuleDestroy, OnApplicationShutdown {
   private readonly panelClients = new Set<PanelSocket>();
+  private readonly agentClients = new Set<ClosableSocket>();
+  private shuttingDown = false;
+  private drainPromise: Promise<void> | null = null;
 
-  addPanelClient(client: PanelSocket): void {
+  isShuttingDown(): boolean {
+    return this.shuttingDown;
+  }
+
+  closeIfShuttingDown(client: { close(code?: number, reason?: string): void }): boolean {
+    if (!this.shuttingDown) {
+      return false;
+    }
+    client.close(WEBSOCKET_GOING_AWAY, WEBSOCKET_DRAIN_REASON);
+    return true;
+  }
+
+  addPanelClient(client: PanelSocket): boolean {
+    if (this.shuttingDown) {
+      client.close(WEBSOCKET_GOING_AWAY, WEBSOCKET_DRAIN_REASON);
+      return false;
+    }
     this.panelClients.add(client);
+    return true;
   }
 
   removePanelClient(client: PanelSocket): void {
     this.panelClients.delete(client);
+  }
+
+  addAgentClient(client: ClosableSocket): boolean {
+    if (this.shuttingDown) {
+      client.close(WEBSOCKET_GOING_AWAY, WEBSOCKET_DRAIN_REASON);
+      return false;
+    }
+    this.agentClients.add(client);
+    return true;
+  }
+
+  removeAgentClient(client: ClosableSocket): void {
+    this.agentClients.delete(client);
   }
 
   broadcastPanelState(state: TelemetryState | null): void {
@@ -60,5 +98,21 @@ export class RealtimeService {
       type: "host",
       host: hostPayloadForPanelWs(host),
     };
+  }
+
+  async drain(): Promise<void> {
+    this.shuttingDown = true;
+    if (!this.drainPromise) {
+      this.drainPromise = closeSocketsAndWait([...this.panelClients, ...this.agentClients]);
+    }
+    await this.drainPromise;
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.drain();
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.drain();
   }
 }

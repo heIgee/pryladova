@@ -6,6 +6,7 @@ import {
 } from "@pryladova/shared";
 import { z } from "zod";
 import { ConfigService } from "../config.service.js";
+import { createCircuitBreaker, fetchUpstream, jitterTtlMs } from "../upstream/upstream.logic.js";
 import {
   createSteamSessionState,
   type SteamSessionState,
@@ -77,6 +78,7 @@ const steamIconUrl = (appId: number, iconPath: string | undefined): string | nul
 @Injectable()
 export class SteamService {
   private readonly logger = new Logger(SteamService.name);
+  private readonly breaker = createCircuitBreaker();
   private cached: { ready: CachedReady; expiresAt: number } | null = null;
   private sessionState: SteamSessionState = createSteamSessionState();
 
@@ -95,7 +97,7 @@ export class SteamService {
 
     try {
       const ready = await this.fetchStatus(steamApiKey, steamId, now);
-      this.cached = { ready, expiresAt: now + CACHE_TTL_MS };
+      this.cached = { ready, expiresAt: now + jitterTtlMs(CACHE_TTL_MS) };
       return ready;
     } catch (error: unknown) {
       if (this.cached !== null) {
@@ -119,7 +121,10 @@ export class SteamService {
     recentUrl.searchParams.set("steamid", steamId);
     recentUrl.searchParams.set("count", "12");
 
-    const [summariesRes, recentRes] = await Promise.all([fetch(summariesUrl), fetch(recentUrl)]);
+    const [summariesRes, recentRes] = await Promise.all([
+      fetchUpstream(summariesUrl, undefined, { breaker: this.breaker }),
+      fetchUpstream(recentUrl, undefined, { breaker: this.breaker }),
+    ]);
 
     if (!summariesRes.ok) {
       throw new Error(`Steam summaries HTTP ${summariesRes.status}`);

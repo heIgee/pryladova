@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { type GoogleTasksStatusResponse, parseGoogleTasksStatusResponse } from "@pryladova/shared";
 import { SettingsService } from "../settings/settings.service.js";
+import { createCircuitBreaker, fetchUpstream, jitterTtlMs } from "../upstream/upstream.logic.js";
 import { GoogleAccountService } from "./google-account.service.js";
 import { googleTasksSchema, summarizeTasks } from "./google-tasks.logic.js";
 import { GoogleTokenRefreshError, GoogleTokenService } from "./google-token.service.js";
@@ -13,6 +14,7 @@ type CachedReady = Extract<GoogleTasksStatusResponse, { status: "ready" }>;
 @Injectable()
 export class GoogleTasksService {
   private readonly logger = new Logger(GoogleTasksService.name);
+  private readonly breaker = createCircuitBreaker();
   private cached: { ready: CachedReady; expiresAt: number } | null = null;
 
   constructor(
@@ -41,7 +43,7 @@ export class GoogleTasksService {
 
     try {
       const ready = await this.fetchStatus(hasDbToken, dbTokenPlaintext);
-      this.cached = { ready, expiresAt: now + CACHE_TTL_MS };
+      this.cached = { ready, expiresAt: now + jitterTtlMs(CACHE_TTL_MS) };
       return ready;
     } catch (error: unknown) {
       if (error instanceof GoogleTokenRefreshError) {
@@ -80,7 +82,7 @@ export class GoogleTasksService {
     const now = new Date();
     const nowIso = now.toISOString();
 
-    const response = await fetch(
+    const response = await fetchUpstream(
       `https://tasks.googleapis.com/tasks/v1/lists/${encodeURIComponent(DEFAULT_TASK_LIST_ID)}/tasks?${new URLSearchParams(
         {
           showCompleted: "false",
@@ -91,6 +93,7 @@ export class GoogleTasksService {
       {
         headers: { Authorization: `Bearer ${accessToken}` },
       },
+      { breaker: this.breaker },
     );
 
     if (!response.ok) {

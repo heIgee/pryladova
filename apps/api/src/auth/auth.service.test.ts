@@ -18,7 +18,7 @@ const configService = {
 const createService = (): AuthService => new AuthService(configService);
 
 describe("AuthService", () => {
-  it("sets a session cookie on valid login", () => {
+  it("sets a session cookie on valid login", async () => {
     const service = createService();
     const cookies: Record<string, unknown> = {};
     const response: Pick<Response, "cookie"> = {
@@ -28,16 +28,16 @@ describe("AuthService", () => {
       },
     };
 
-    service.login("dev", response);
+    await service.login("dev", response);
 
     expect(cookies[SESSION_COOKIE_NAME]).toBeDefined();
   });
 
-  it("rejects invalid passwords", () => {
+  it("rejects invalid passwords", async () => {
     const service = createService();
     const response: Pick<Response, "cookie"> = {
       cookie: () => ({}) as Response,
     };
-    expect(() => service.login("wrong", response)).toThrow(UnauthorizedException);
+    await expect(service.login("wrong", response)).rejects.toThrow(UnauthorizedException);
   });
 });

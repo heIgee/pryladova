@@ -6,6 +6,7 @@ import {
 } from "@pryladova/shared";
 import { z } from "zod";
 import { ConfigService } from "../config.service.js";
+import { createCircuitBreaker, fetchUpstream, jitterTtlMs } from "../upstream/upstream.logic.js";
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
@@ -114,6 +115,7 @@ const mapActionsHttpStatus = (httpStatus: number): CiCheckStatus => {
 @Injectable()
 export class GithubService {
   private readonly logger = new Logger(GithubService.name);
+  private readonly breaker = createCircuitBreaker();
   private cached: { ready: CachedReady; expiresAt: number } | null = null;
 
   constructor(private readonly configService: ConfigService) {}
@@ -136,7 +138,7 @@ export class GithubService {
 
     try {
       const ready = await this.fetchStatus(githubToken, githubUsername);
-      this.cached = { ready, expiresAt: now + CACHE_TTL_MS };
+      this.cached = { ready, expiresAt: now + jitterTtlMs(CACHE_TTL_MS) };
       return ready;
     } catch (error: unknown) {
       if (this.cached !== null) {
@@ -153,13 +155,18 @@ export class GithubService {
     const headers = githubHeaders(token);
 
     const [commitsRes, openPullRequests, repos, userRes] = await Promise.all([
-      fetch(
+      fetchUpstream(
         `https://api.github.com/search/commits?q=author:${encodeURIComponent(username)}+committer-date:>=${encodeURIComponent(todayStart)}`,
         { headers },
+        { breaker: this.breaker },
       ),
       this.fetchOpenPullRequestCount(token),
       this.fetchRecentRepos(token, username),
-      fetch(`https://api.github.com/users/${encodeURIComponent(username)}`, { headers }),
+      fetchUpstream(
+        `https://api.github.com/users/${encodeURIComponent(username)}`,
+        { headers },
+        { breaker: this.breaker },
+      ),
     ]);
 
     if (!commitsRes.ok) {
@@ -176,9 +183,10 @@ export class GithubService {
 
     const checks = await Promise.all(
       repos.map(async (repo) => {
-        const response = await fetch(
+        const response = await fetchUpstream(
           `https://api.github.com/repos/${repoApiSegment(repo.full_name)}/actions/runs?per_page=1`,
           { headers },
+          { breaker: this.breaker },
         );
         if (!response.ok) {
           return { repo: repo.name, status: mapActionsHttpStatus(response.status) };
@@ -215,16 +223,20 @@ export class GithubService {
   }
 
   private async fetchOpenPullRequestCount(token: string): Promise<number> {
-    const response = await fetch("https://api.github.com/graphql", {
-      method: "POST",
-      headers: {
-        ...githubHeaders(token),
-        "Content-Type": "application/json",
+    const response = await fetchUpstream(
+      "https://api.github.com/graphql",
+      {
+        method: "POST",
+        headers: {
+          ...githubHeaders(token),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          query: "query { viewer { pullRequests(states: OPEN) { totalCount } } }",
+        }),
       },
-      body: JSON.stringify({
-        query: "query { viewer { pullRequests(states: OPEN) { totalCount } } }",
-      }),
-    });
+      { breaker: this.breaker },
+    );
 
     if (!response.ok) {
       throw new Error(`GitHub GraphQL HTTP ${response.status}`);
@@ -240,7 +252,7 @@ export class GithubService {
   ): Promise<Array<{ full_name: string; name: string }>> {
     const headers = githubHeaders(token);
     const ownerUrl = `https://api.github.com/users/${encodeURIComponent(username)}/repos?sort=pushed&per_page=3&type=owner`;
-    const ownerResponse = await fetch(ownerUrl, { headers });
+    const ownerResponse = await fetchUpstream(ownerUrl, { headers }, { breaker: this.breaker });
     if (!ownerResponse.ok) {
       throw new Error(`GitHub repos HTTP ${ownerResponse.status}`);
     }
@@ -252,7 +264,7 @@ export class GithubService {
     }
 
     const memberUrl = `https://api.github.com/users/${encodeURIComponent(username)}/repos?sort=pushed&per_page=3&type=member`;
-    const memberResponse = await fetch(memberUrl, { headers });
+    const memberResponse = await fetchUpstream(memberUrl, { headers }, { breaker: this.breaker });
     if (!memberResponse.ok) {
       throw new Error(`GitHub member repos HTTP ${memberResponse.status}`);
     }

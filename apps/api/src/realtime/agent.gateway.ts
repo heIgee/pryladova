@@ -6,6 +6,7 @@ import type WebSocket from "ws";
 import { ConfigService } from "../config.service.js";
 import { isIngestAuthorized } from "../ingest/ingest-auth.js";
 import { AgentIngressService } from "./agent-ingress.service.js";
+import { RealtimeService } from "./realtime.service.js";
 
 type AgentSocket = {
   close(code?: number, reason?: string): void;
@@ -25,12 +26,21 @@ export class AgentGateway implements OnGatewayConnection {
   constructor(
     private readonly configService: ConfigService,
     private readonly agentIngressService: AgentIngressService,
+    private readonly realtimeService: RealtimeService,
   ) {}
 
   handleConnection(client: AgentSocket, request: HeaderRequest): void {
+    if (this.realtimeService.closeIfShuttingDown(client)) {
+      return;
+    }
+
     const { ingestSecret } = this.configService.config;
     if (!isIngestAuthorized(request.headers.authorization, ingestSecret)) {
       client.close(4401, "Invalid ingest credentials");
+      return;
+    }
+
+    if (!this.realtimeService.addAgentClient(client)) {
       return;
     }
 
@@ -55,6 +65,7 @@ export class AgentGateway implements OnGatewayConnection {
     });
 
     client.on("close", () => {
+      this.realtimeService.removeAgentClient(client);
       const agentId = this.connectedAgents.get(client);
       if (agentId) {
         this.agentIngressService.handleDisconnect(agentId);

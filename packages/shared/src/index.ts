@@ -19,6 +19,9 @@ export { weatherCodeToCondition } from "./weather-codes.js";
 export const SETTINGS_ROUTE = "/api/settings";
 export const HISTORY_ROUTE = "/api/history";
 export const HEALTH_ROUTE = "/api/health";
+export const HEALTH_LIVE_ROUTE = "/api/health/live";
+export const HEALTH_READY_ROUTE = "/api/health/ready";
+export const OPENAPI_ROUTE = "/api/openapi.json";
 export const AUTH_LOGIN_ROUTE = "/api/auth/login";
 export const AUTH_LOGOUT_ROUTE = "/api/auth/logout";
 export const AUTH_SESSION_ROUTE = "/api/auth/session";
@@ -50,6 +53,37 @@ export const healthResponseSchema = z.object({
 });
 
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
+
+const optionalQueryStringSchema = z.string().optional();
+
+export const refreshQuerySchema = z.object({
+  refresh: optionalQueryStringSchema,
+});
+
+export const weatherQuerySchema = z.object({
+  lat: optionalQueryStringSchema,
+  lon: optionalQueryStringSchema,
+  refresh: optionalQueryStringSchema,
+});
+
+export const weatherCitiesQuerySchema = z.object({
+  q: optionalQueryStringSchema,
+});
+
+export const weatherReverseQuerySchema = z.object({
+  lat: z.string().min(1),
+  lon: z.string().min(1),
+});
+
+export const googleConnectQuerySchema = z.object({
+  reconnect: optionalQueryStringSchema,
+});
+
+export const googleCallbackQuerySchema = z.object({
+  code: optionalQueryStringSchema,
+  state: optionalQueryStringSchema,
+  error: optionalQueryStringSchema,
+});
 
 export const loginRequestSchema = z.object({
   password: z.string().min(1),

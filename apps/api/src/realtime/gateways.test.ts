@@ -56,6 +56,7 @@ const host = {
 describe("AgentGateway", () => {
   let gateway: AgentGateway;
   let ingress: AgentIngressService;
+  let realtime: RealtimeService;
   let telemetry: { ingestAgentUpdate: ReturnType<typeof vi.fn> };
   let segments: ReturnType<typeof createSegmentServiceMock>;
 
@@ -71,10 +72,12 @@ describe("AgentGateway", () => {
         { provide: ConfigService, useValue: { config } },
         { provide: TelemetryService, useValue: telemetry },
         { provide: SegmentService, useValue: segments },
+        RealtimeService,
       ],
     }).compile();
     gateway = moduleRef.get(AgentGateway);
     ingress = moduleRef.get(AgentIngressService);
+    realtime = moduleRef.get(RealtimeService);
   });
 
   afterEach(() => {
@@ -232,6 +235,24 @@ describe("AgentGateway", () => {
     socket.emit("close");
     expect(segments.closeForAgentDisconnect).not.toHaveBeenCalled();
   });
+
+  it("closes tracked agent sockets with 1001 on drain, including those that never identified", async () => {
+    const socket = connect();
+    socket.close.mockImplementation(() => {
+      socket.emit("close");
+    });
+
+    await realtime.drain();
+
+    expect(socket.close).toHaveBeenCalledWith(1001, "Server shutting down");
+  });
+
+  it("rejects new agent connections after drain starts", async () => {
+    await realtime.drain();
+    const socket = connect();
+    expect(socket.close).toHaveBeenCalledWith(1001, "Server shutting down");
+    expect(socket.listenerCount("message")).toBe(0);
+  });
 });
 
 describe("PanelGateway", () => {
@@ -285,5 +306,27 @@ describe("PanelGateway", () => {
     gateway.handleDisconnect(socket);
     realtime.broadcastPanelState(null);
     expect(socket.send).toHaveBeenCalledTimes(2);
+  });
+
+  it("closes tracked panel sockets with 1001 on drain", async () => {
+    const socket = createSocket();
+    socket.close.mockImplementation(() => {
+      socket.emit("close");
+    });
+    const cookie = `${SESSION_COOKIE_NAME}=${createSessionToken(SESSION_SECRET)}`;
+    gateway.handleConnection(socket, requestWith({ cookie }));
+
+    await realtime.drain();
+
+    expect(socket.close).toHaveBeenCalledWith(1001, "Server shutting down");
+  });
+
+  it("rejects new panel connections after drain starts", async () => {
+    await realtime.drain();
+    const socket = createSocket();
+    const cookie = `${SESSION_COOKIE_NAME}=${createSessionToken(SESSION_SECRET)}`;
+    gateway.handleConnection(socket, requestWith({ cookie }));
+    expect(socket.close).toHaveBeenCalledWith(1001, "Server shutting down");
+    expect(socket.send).not.toHaveBeenCalled();
   });
 });

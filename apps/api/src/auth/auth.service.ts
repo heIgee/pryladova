@@ -1,5 +1,5 @@
 import { Injectable, UnauthorizedException } from "@nestjs/common";
-import { compareSync } from "bcryptjs";
+import { compare } from "bcryptjs";
 import type { Response } from "express";
 import { requirePanelAuth } from "../config.js";
 import { ConfigService } from "../config.service.js";
@@ -14,9 +14,9 @@ import {
 export class AuthService {
   constructor(private readonly configService: ConfigService) {}
 
-  login(password: string, response: Pick<Response, "cookie">): void {
+  async login(password: string, response: Pick<Response, "cookie">): Promise<void> {
     const { panelPasswordHash, sessionSecret } = requirePanelAuth(this.configService.config);
-    if (!compareSync(password, panelPasswordHash)) {
+    if (!(await compare(password, panelPasswordHash))) {
       throw new UnauthorizedException("Invalid credentials");
     }
 

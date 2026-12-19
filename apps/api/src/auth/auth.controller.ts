@@ -1,13 +1,4 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  Post,
-  Req,
-  Res,
-} from "@nestjs/common";
+import { Controller, Get, HttpCode, Post, Req, Res } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import {
   AUTH_LOGIN_ROUTE,
@@ -18,7 +9,7 @@ import {
   parseAuthSessionResponse,
 } from "@pryladova/shared";
 import type { Request, Response } from "express";
-import { z } from "zod";
+import { ZodBody } from "../http/zod.decorators.js";
 import { AuthService } from "./auth.service.js";
 import { Public } from "./public.decorator.js";
 
@@ -30,13 +21,12 @@ export class AuthController {
   @Post(AUTH_LOGIN_ROUTE)
   @HttpCode(204)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  login(@Body() body: unknown, @Res({ passthrough: true }) response: Response): void {
-    const parsed = loginRequestSchema.safeParse(body);
-    if (!parsed.success) {
-      throw new BadRequestException(z.formatError(parsed.error));
-    }
-
-    this.authService.login(parsed.data.password, response);
+  async login(
+    @ZodBody(loginRequestSchema) body: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    const parsed = loginRequestSchema.parse(body);
+    await this.authService.login(parsed.password, response);
   }
 
   @Public()

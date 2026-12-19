@@ -7,6 +7,7 @@ import {
   weatherCodeToCondition,
 } from "@pryladova/shared";
 import { z } from "zod";
+import { createCircuitBreaker, fetchUpstream, jitterTtlMs } from "../upstream/upstream.logic.js";
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 128;
@@ -91,6 +92,9 @@ const formatReverseGeocodeLabel = (result: {
 export class WeatherService {
   private readonly logger = new Logger(WeatherService.name);
   private readonly cache = new Map<string, { ready: CachedReady; expiresAt: number }>();
+  private readonly forecastBreaker = createCircuitBreaker();
+  private readonly geocodeBreaker = createCircuitBreaker();
+  private readonly reverseGeocodeBreaker = createCircuitBreaker();
 
   async getWeather(
     queryLat?: number,
@@ -118,7 +122,7 @@ export class WeatherService {
       url.searchParams.set("current", "temperature_2m,weather_code");
       url.searchParams.set("timezone", "auto");
 
-      const response = await fetch(url);
+      const response = await fetchUpstream(url, undefined, { breaker: this.forecastBreaker });
       if (!response.ok) {
         throw new Error(`Open-Meteo HTTP ${response.status}`);
       }
@@ -137,7 +141,7 @@ export class WeatherService {
       }
       const ready: CachedReady = readyResponse;
 
-      this.cache.set(cacheKey, { ready, expiresAt: now + CACHE_TTL_MS });
+      this.cache.set(cacheKey, { ready, expiresAt: now + jitterTtlMs(CACHE_TTL_MS) });
       this.trimCache();
       return ready;
     } catch (error: unknown) {
@@ -162,7 +166,7 @@ export class WeatherService {
     url.searchParams.set("language", "en");
     url.searchParams.set("format", "json");
 
-    const response = await fetch(url);
+    const response = await fetchUpstream(url, undefined, { breaker: this.geocodeBreaker });
     if (!response.ok) {
       throw new Error(`Geocoding HTTP ${response.status}`);
     }
@@ -190,7 +194,7 @@ export class WeatherService {
     url.searchParams.set("longitude", String(lon));
     url.searchParams.set("localityLanguage", "en");
 
-    const response = await fetch(url);
+    const response = await fetchUpstream(url, undefined, { breaker: this.reverseGeocodeBreaker });
     if (!response.ok) {
       throw new Error(`Reverse geocoding HTTP ${response.status}`);
     }

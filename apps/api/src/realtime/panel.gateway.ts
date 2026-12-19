@@ -22,12 +22,19 @@ export class PanelGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {}
 
   handleConnection(client: PanelSocket, request: HeaderRequest): void {
+    if (this.realtimeService.closeIfShuttingDown(client)) {
+      return;
+    }
+
     if (!this.authService.isAuthenticated(request.headers.cookie)) {
       client.close(4401, "Panel authentication required");
       return;
     }
 
-    this.realtimeService.addPanelClient(client);
+    if (!this.realtimeService.addPanelClient(client)) {
+      return;
+    }
+
     const state = this.telemetryService.getState();
     client.send(JSON.stringify(this.realtimeService.buildPanelMessage(state)));
   }

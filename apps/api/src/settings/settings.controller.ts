@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Put } from "@nestjs/common";
+import { Controller, Get, Put } from "@nestjs/common";
 import {
   parseSettings,
   parseSettingsPutResponse,
@@ -7,7 +7,7 @@ import {
   type SettingsPutResponse,
   settingsSchema,
 } from "@pryladova/shared";
-import { z } from "zod";
+import { ZodBody } from "../http/zod.decorators.js";
 import { TelemetryService } from "../telemetry/telemetry.service.js";
 import { SettingsService } from "./settings.service.js";
 
@@ -24,13 +24,10 @@ export class SettingsController {
   }
 
   @Put(SETTINGS_ROUTE)
-  async setSettings(@Body() body: unknown): Promise<SettingsPutResponse> {
-    const parsed = settingsSchema.safeParse(body);
-    if (!parsed.success) {
-      throw new BadRequestException(z.formatError(parsed.error));
-    }
+  async setSettings(@ZodBody(settingsSchema) body: unknown): Promise<SettingsPutResponse> {
+    const parsed = settingsSchema.parse(body);
     const previous = this.settingsService.getSettings();
-    const next = await this.settingsService.saveSettings(parsed.data);
+    const next = await this.settingsService.saveSettings(parsed);
 
     if (!previous.classificationEnabled && next.classificationEnabled) {
       this.telemetryService.reclassifyCurrentWindow();

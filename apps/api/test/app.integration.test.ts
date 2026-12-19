@@ -50,6 +50,46 @@ describe("App integration", () => {
     }
   });
 
+  it("GET /api/health/live returns ok without Supabase", async () => {
+    const response = await request(app.getHttpServer()).get("/api/health/live").expect(200);
+    expect(response.body.ok).toBe(true);
+  });
+
+  it("GET /api/health/ready returns 503 without Supabase", async () => {
+    await request(app.getHttpServer()).get("/api/health/ready").expect(503);
+  });
+
+  it("GET /api/health/ready returns 200 when the hub_settings ping succeeds", async () => {
+    await app.close();
+    app = await createHttpTestApp(defaultConfig, {
+      supabaseService: {
+        isConfigured: () => true,
+        pingHubSettings: async () => true,
+        getClient: () => {
+          throw new Error("getClient is unused by readiness");
+        },
+      },
+    });
+    agent = request.agent(app.getHttpServer());
+    await loginPanel(agent);
+    const ready = await request(app.getHttpServer()).get("/api/health/ready").expect(200);
+    expect(ready.body.ok).toBe(true);
+  });
+
+  it("GET /api/openapi.json is public", async () => {
+    const response = await request(app.getHttpServer()).get("/api/openapi.json").expect(200);
+    expect(response.body.openapi).toBe("3.1.0");
+    expect(response.body.paths["/api/health"]).toBeDefined();
+  });
+
+  it("echoes x-correlation-id", async () => {
+    const response = await request(app.getHttpServer())
+      .get("/api/health")
+      .set("x-correlation-id", "corr-test-1")
+      .expect(200);
+    expect(response.headers["x-correlation-id"]).toBe("corr-test-1");
+  });
+
   it("GET /api/health includes release when SENTRY_RELEASE is set", async () => {
     const previous = process.env.SENTRY_RELEASE;
     process.env.SENTRY_RELEASE = "abc123deadbeef";

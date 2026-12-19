@@ -175,6 +175,8 @@ sudo systemctl restart caddy
 
 `validate` needs `--envfile` — without it `{$PRYLADOVA_DOMAIN}` is empty, the opening `{` becomes a global block, and `@ingest` errors. Use `restart` (not `reload`) after changing `pryladova.env`.
 
+Caddy is the trusted hop in front of the API (`trust proxy` = 1), so Nest rate limits see the client address from `X-Forwarded-For`.
+
 ### 4. GitHub Actions secrets and variables
 
 Repo → **Settings** → **Secrets and variables** → **Actions**. Two tabs:
@@ -248,7 +250,7 @@ Open `http://localhost:3002`, create the admin user, then add monitors:
 
 | Monitor            | URL                                     | Notes                                                          |
 | ------------------ | --------------------------------------- | -------------------------------------------------------------- |
-| Edge (recommended) | `https://<PRYLADOVA_DOMAIN>/api/health` | Full stack; no panel login required                            |
+| Edge (recommended) | `https://<PRYLADOVA_DOMAIN>/api/health` | Uptime URL; process liveness; no panel login required          |
 | API container      | `http://pryladova-api:3000/api/health`  | Only after joining Kuma to the API compose network (see below) |
 
 The API binds to `127.0.0.1:3000` on the host, so `http://host.docker.internal:3000` from a default-bridge container will **not** reach it. Prefer the Caddy edge URL, or attach Kuma to the API network:
@@ -274,7 +276,7 @@ Free SaaS uptime checks from outside the VPS. Catches whole-host outages that [U
 1. Sign up at [uptimerobot.com](https://uptimerobot.com)
 2. Add monitor → type **HTTP(s)** → URL `https://<PRYLADOVA_DOMAIN>/api/health`
 3. Interval **5 minutes**; add alert contact (email or Telegram)
-4. No HTTP auth on `/api/health` — health stays public
+4. No HTTP auth on `/api/health` — health stays public. Keep uptime monitors on `/api/health`, not `/api/health/ready`.
 5. Optional keyword: `ok`
 
 ## Observability
@@ -290,6 +292,15 @@ What catches what:
 | Prod-only bugs before merge     | Prod E2E                | CI         | Automatic in `pnpm verify` — rejects error-boundary fallback |
 
 Client-side crashes also log to the browser console as `[web:client-error]` and show a reload fallback via the React error boundary.
+
+Health and API contract URLs (all public):
+
+| URL | Role |
+| --- | --- |
+| `GET /api/health` | Uptime and Docker `HEALTHCHECK`. Same liveness body as live (`ok`, optional `release`). |
+| `GET /api/health/live` | Process liveness. |
+| `GET /api/health/ready` | 200 only when Supabase is configured and `hub_settings` ping succeeds; otherwise 503. |
+| `GET /api/openapi.json` | OpenAPI 3 document generated from the shared Zod schemas. |
 
 ### Sentry (from scratch)
 
@@ -375,6 +386,8 @@ On the host:
 ```bash
 docker compose ps                              # IMAGE column = git sha from .env, not :latest
 curl -s http://127.0.0.1:3000/api/health     # release should match IMAGE_TAG
+curl -s http://127.0.0.1:3000/api/health/live
+curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health/ready  # 200 when Supabase ping works
 ```
 
 Manual restarts: `docker compose up -d` from `~/pryladova` only — deploy writes `IMAGE_TAG` to `.env` each run. Do not run compose from an old git checkout in another directory.
@@ -397,6 +410,9 @@ curl -s https://<PRYLADOVA_DOMAIN>/api/health
 | `GET /` (SPA)                 | —         | Panel session (login form)  |
 | `GET /robots.txt`             | —         | Disallow all crawlers       |
 | `GET /api/health`             | —         | Public                      |
+| `GET /api/health/live`        | —         | Public                      |
+| `GET /api/health/ready`       | —         | Public; 503 unless Supabase ping succeeds |
+| `GET /api/openapi.json`       | —         | Public                      |
 | `GET/PUT /api/*` (panel REST) | —         | Nest session cookie         |
 | `WSS /api/ws/panel`           | —         | Nest session cookie         |
 | `WSS /api/ws/agent`           | —         | Nest `INGEST_SECRET` Bearer |

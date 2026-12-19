@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "../config.service.js";
+import { createCircuitBreaker, fetchUpstream } from "../upstream/upstream.logic.js";
 import {
   isInvalidGrantError,
   parseGoogleTokenError,
@@ -26,6 +27,7 @@ export class GoogleTokenRefreshError extends Error {
 
 @Injectable()
 export class GoogleTokenService {
+  private readonly breaker = createCircuitBreaker();
   private accessTokenCache: { token: string; expiresAt: number } | null = null;
 
   constructor(private readonly configService: ConfigService) {}
@@ -77,18 +79,22 @@ export class GoogleTokenService {
       throw new Error("Google OAuth client is not configured");
     }
 
-    const response = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        code,
-        client_id: googleClientId,
-        client_secret: googleClientSecret,
-        redirect_uri: googleRedirectUri,
-        grant_type: "authorization_code",
-        code_verifier: codeVerifier,
-      }),
-    });
+    const response = await fetchUpstream(
+      "https://oauth2.googleapis.com/token",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          code,
+          client_id: googleClientId,
+          client_secret: googleClientSecret,
+          redirect_uri: googleRedirectUri,
+          grant_type: "authorization_code",
+          code_verifier: codeVerifier,
+        }),
+      },
+      { breaker: this.breaker, retries: 0 },
+    );
 
     const json: unknown = await response.json();
     if (!response.ok) {
@@ -128,16 +134,20 @@ export class GoogleTokenService {
       throw new Error("Google OAuth client is not configured");
     }
 
-    const response = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: googleClientId,
-        client_secret: googleClientSecret,
-        refresh_token: resolved.token,
-        grant_type: "refresh_token",
-      }),
-    });
+    const response = await fetchUpstream(
+      "https://oauth2.googleapis.com/token",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: googleClientId,
+          client_secret: googleClientSecret,
+          refresh_token: resolved.token,
+          grant_type: "refresh_token",
+        }),
+      },
+      { breaker: this.breaker },
+    );
 
     const json: unknown = await response.json();
     if (!response.ok) {

@@ -4,6 +4,7 @@ import {
   parseGoogleCalendarStatusResponse,
 } from "@pryladova/shared";
 import { SettingsService } from "../settings/settings.service.js";
+import { createCircuitBreaker, fetchUpstream, jitterTtlMs } from "../upstream/upstream.logic.js";
 import { GoogleAccountService } from "./google-account.service.js";
 import {
   calendarFetchTimeMaxIso,
@@ -22,6 +23,7 @@ type CachedReady = Extract<GoogleCalendarStatusResponse, { status: "ready" }>;
 @Injectable()
 export class GoogleCalendarService {
   private readonly logger = new Logger(GoogleCalendarService.name);
+  private readonly breaker = createCircuitBreaker();
   private cached: { ready: CachedReady; expiresAt: number } | null = null;
 
   constructor(
@@ -50,7 +52,7 @@ export class GoogleCalendarService {
 
     try {
       const ready = await this.fetchStatus(hasDbToken, dbTokenPlaintext);
-      this.cached = { ready, expiresAt: now + CACHE_TTL_MS };
+      this.cached = { ready, expiresAt: now + jitterTtlMs(CACHE_TTL_MS) };
       return ready;
     } catch (error: unknown) {
       if (error instanceof GoogleTokenRefreshError) {
@@ -89,7 +91,7 @@ export class GoogleCalendarService {
     const nowIso = now.toISOString();
     const timeMax = calendarFetchTimeMaxIso(now);
 
-    const response = await fetch(
+    const response = await fetchUpstream(
       `https://www.googleapis.com/calendar/v3/calendars/primary/events?${new URLSearchParams({
         timeMin: nowIso,
         timeMax,
@@ -100,6 +102,7 @@ export class GoogleCalendarService {
       {
         headers: { Authorization: `Bearer ${accessToken}` },
       },
+      { breaker: this.breaker },
     );
 
     if (!response.ok) {

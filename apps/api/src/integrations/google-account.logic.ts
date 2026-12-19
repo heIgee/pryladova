@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { createCircuitBreaker, fetchUpstream } from "../upstream/upstream.logic.js";
 
 export const GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo";
+
+const googleUserInfoBreaker = createCircuitBreaker();
 
 const googleUserInfoSchema = z.object({
   email: z.string().email().optional(),
@@ -32,9 +35,13 @@ export const parseGoogleIdTokenEmail = (idToken: string | undefined): string | n
 };
 
 export const fetchGoogleAccountEmail = async (accessToken: string): Promise<string | null> => {
-  const response = await fetch(GOOGLE_USERINFO_URL, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  const response = await fetchUpstream(
+    GOOGLE_USERINFO_URL,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+    { breaker: googleUserInfoBreaker },
+  );
 
   if (!response.ok) {
     throw new Error(`Google userinfo HTTP ${response.status}`);

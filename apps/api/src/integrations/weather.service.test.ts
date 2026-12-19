@@ -73,7 +73,7 @@ describe("WeatherService", () => {
           current: { temperature_2m: 10, weather_code: 0 },
         }),
       })
-      .mockResolvedValueOnce({
+      .mockResolvedValue({
         ok: false,
         status: 503,
       });
@@ -91,7 +91,7 @@ describe("WeatherService", () => {
     if (second.status === "ready") {
       expect(second.temperatureC).toBe(10);
     }
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it("formats reverse geocode label from city", async () => {

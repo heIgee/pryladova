@@ -135,7 +135,7 @@ describe("GithubService", () => {
           workflow_runs: [{ conclusion: "success", status: "completed" }],
         }),
       })
-      .mockRejectedValueOnce(new Error("network down"));
+      .mockRejectedValue(new Error("network down"));
     vi.stubGlobal("fetch", fetchMock);
 
     const service = await createService();

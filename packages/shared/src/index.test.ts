@@ -3,6 +3,8 @@ import {
   agentWsInboundSchema,
   githubStatusResponseSchema,
   googleCalendarStatusResponseSchema,
+  googleCallbackQuerySchema,
+  googleConnectQuerySchema,
   googleTasksStatusResponseSchema,
   HOST_MEDIA_HOLD_MS,
   holdHostMedia,
@@ -18,13 +20,17 @@ import {
   parseGoogleCalendarStatusResponse,
   parseGoogleTasksStatusResponse,
   parseSteamStatusResponse,
+  refreshQuerySchema,
   SECURE_APP_NAME,
   SECURE_WINDOW_TITLE,
   settingsSchema,
   steamStatusResponseSchema,
   telemetryPayloadSchema,
+  weatherCitiesQuerySchema,
   weatherCodeToCondition,
+  weatherQuerySchema,
   weatherResponseSchema,
+  weatherReverseQuerySchema,
 } from "./index.js";
 
 describe("normalizeAppName", () => {
@@ -64,6 +70,39 @@ describe("settingsSchema", () => {
   it("parses classification toggle", () => {
     expect(settingsSchema.parse({ classificationEnabled: true })).toEqual({
       classificationEnabled: true,
+    });
+  });
+});
+
+describe("HTTP query schemas", () => {
+  it("accepts optional weather coordinates, search, and refresh flags", () => {
+    expect(weatherQuerySchema.parse({})).toEqual({});
+    expect(weatherQuerySchema.parse({ lat: "50.45", lon: "30.52", refresh: "1" })).toEqual({
+      lat: "50.45",
+      lon: "30.52",
+      refresh: "1",
+    });
+    expect(weatherCitiesQuerySchema.parse({ q: "Kyiv" })).toEqual({ q: "Kyiv" });
+    expect(refreshQuerySchema.parse({ refresh: "true" })).toEqual({ refresh: "true" });
+  });
+
+  it("requires reverse-geocode coordinates and accepts OAuth query fields", () => {
+    expect(weatherReverseQuerySchema.parse({ lat: "50.45", lon: "30.52" })).toEqual({
+      lat: "50.45",
+      lon: "30.52",
+    });
+    expect(() => weatherReverseQuerySchema.parse({ lat: "50.45" })).toThrow();
+    expect(googleConnectQuerySchema.parse({ reconnect: "1" })).toEqual({ reconnect: "1" });
+    expect(
+      googleCallbackQuerySchema.parse({
+        code: "auth-code",
+        state: "state-token",
+        error: "access_denied",
+      }),
+    ).toEqual({
+      code: "auth-code",
+      state: "state-token",
+      error: "access_denied",
     });
   });
 });

@@ -50,11 +50,6 @@ Server-side fetch + cache (minutes-scale TTL). Pattern: copy `integrations/weath
 - E2E coverage for production auth path — partial in `e2e/panel*.spec.ts`
 - **Integration health** — per-tile stale/error flags on panel
 - **Panel WS payload budgets** — as optional host fields (network, GPU) grow
-- **Async password hashing** — replace sync `bcryptjs` check in auth login with async `compare` or `argon2id`
-- **Proxy & shutdown hardening** — configure Express `trust proxy` behind Caddy (accurate client IP for throttling) and drain active WS connections on `SIGTERM`
-- **NestJS request pipeline** — custom Zod validation pipe, request timing/correlation-ID interceptor, global Postgres error-code exception filter (`23505`/`23503`/`40P01`), and OpenAPI/Swagger spec
-- **Upstream resilience** — explicit fetch timeouts, transient-only retries, circuit breaker around integration/LLM calls, and TTL jitter on server-side caches
-- **Observability & health probes** — split `/health/live` and `/health/ready` (checking Supabase connectivity); structured JSON logging (`nestjs-pino`) with per-request `correlationId`
 - **Postgres integration & concurrency tests** — run `supabase/migrations` against ephemeral Postgres (Testcontainers) and load-test concurrent segment/sequence ingest (`k6` / `autocannon`)
 - **CI Docker build check** — verify `Dockerfile` builds on PRs in `.github/workflows/ci.yml`
 

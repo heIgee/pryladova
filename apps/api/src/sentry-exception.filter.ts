@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import { BaseExceptionFilter, HttpAdapterHost } from "@nestjs/core";
 import * as Sentry from "@sentry/node";
+import { mapPostgresException } from "./http/postgres-exception.filter.js";
 
 const shouldCapture = (exception: unknown): boolean => {
   if (!(exception instanceof HttpException)) {
@@ -23,10 +24,11 @@ export class ApiSentryExceptionFilter extends BaseExceptionFilter implements Exc
   }
 
   override catch(exception: unknown, host: ArgumentsHost): void {
-    if (shouldCapture(exception)) {
+    const mapped = mapPostgresException(exception);
+    if (shouldCapture(mapped)) {
       Sentry.captureException(exception);
     }
 
-    super.catch(exception, host);
+    super.catch(mapped, host);
   }
 }

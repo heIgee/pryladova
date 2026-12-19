@@ -6,6 +6,7 @@ type HistoryQuery = z.infer<typeof historyQuerySchema>;
 
 import { formatPersistenceError, persistenceFailureMessage } from "@pryladova/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { rethrowIfMappedPostgresError } from "../http/postgres-error.js";
 import { AgentBindingService } from "../ingest/agent-binding.service.js";
 import { readLatestPersistedAgentId } from "./agent-resolution.js";
 import {
@@ -44,6 +45,7 @@ export class HistoryService {
     });
 
     if (error) {
+      rethrowIfMappedPostgresError(error);
       const detail = formatPersistenceError(error);
       this.logger.warn(`[persistence] get_interval_summary failed: ${detail}`);
       throw new ServiceUnavailableException(
@@ -79,6 +81,7 @@ export class HistoryService {
     ]);
 
     if (segmentsResult.error) {
+      rethrowIfMappedPostgresError(segmentsResult.error);
       const detail = formatPersistenceError(segmentsResult.error);
       this.logger.warn(`[persistence] history spans failed: ${detail}`);
       throw new ServiceUnavailableException(
@@ -86,6 +89,7 @@ export class HistoryService {
       );
     }
     if (heartbeatResult.error) {
+      rethrowIfMappedPostgresError(heartbeatResult.error);
       const detail = formatPersistenceError(heartbeatResult.error);
       this.logger.warn(`[persistence] history span heartbeat failed: ${detail}`);
       throw new ServiceUnavailableException(
@@ -120,6 +124,7 @@ export class HistoryService {
       }
       return persistedAgentId;
     } catch (error: unknown) {
+      rethrowIfMappedPostgresError(error);
       const detail = formatPersistenceError(error);
       this.logger.warn(`[persistence] agent_heartbeats lookup failed: ${detail}`);
       throw new ServiceUnavailableException(

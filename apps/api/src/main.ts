@@ -5,12 +5,15 @@ import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { WsAdapter } from "@nestjs/platform-ws";
 import cookieParser from "cookie-parser";
+import { Logger as PinoLogger } from "nestjs-pino";
 import { AppModule } from "./app.module.js";
 import { assertPanelAuthConfig, assertProductionIngestSecret } from "./config.js";
 import { ConfigService } from "./config.service.js";
 
 const bootstrap = async (): Promise<void> => {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  app.useLogger(app.get(PinoLogger));
+  app.set("trust proxy", 1);
   app.enableShutdownHooks();
   // Host ingest may include base64 album-art thumbnails.
   app.useBodyParser("json", { limit: "2mb" });

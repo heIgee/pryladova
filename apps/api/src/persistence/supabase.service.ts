@@ -22,4 +22,23 @@ export class SupabaseService {
     }
     return this.client;
   }
+
+  async pingHubSettings(): Promise<boolean> {
+    if (!this.client) {
+      return false;
+    }
+
+    try {
+      const { error } = await this.client
+        .from("hub_settings")
+        .select("id")
+        .eq("id", 1)
+        .abortSignal(AbortSignal.timeout(2_000))
+        .maybeSingle();
+      return error === null;
+    } catch {
+      // Readiness treats a failed or timed-out ping as not ready.
+      return false;
+    }
+  }
 }
