@@ -39,18 +39,6 @@ const headerBadgeLabel = (status: Extract<SteamTileStatus, { status: "ready" }>)
   return personaLabel(status.personaState);
 };
 
-const headerBadgeVariant = (
-  status: Extract<SteamTileStatus, { status: "ready" }>,
-): "default" | "outline" => {
-  if (status.currentGame) {
-    return "default";
-  }
-  if (status.personaState === "online" || status.personaState === "busy") {
-    return "default";
-  }
-  return "outline";
-};
-
 export const SteamStatusTile = ({
   status,
   className,
@@ -76,7 +64,7 @@ export const SteamStatusTile = ({
         title="Steam"
         action={
           <Badge
-            variant={status.status === "ready" ? headerBadgeVariant(status) : "outline"}
+            variant="secondary"
             className={status.status !== "ready" ? "invisible" : "max-w-36 truncate"}
             title={badgeTitle}
           >
@@ -92,7 +80,7 @@ export const SteamStatusTile = ({
         {status.status === "disabled" ? (
           <div className="grid gap-1">
             <p className="text-caption text-muted-foreground">Not configured</p>
-            <p className="text-micro text-muted-foreground/80">Set STEAM_API_KEY and STEAM_ID</p>
+            <p className="text-caption text-muted-foreground">Set STEAM_API_KEY and STEAM_ID</p>
           </div>
         ) : null}
         {status.status === "unavailable" ? (
@@ -108,54 +96,61 @@ export const SteamStatusTile = ({
                   href={profileHref}
                   target="_blank"
                   rel="noreferrer"
-                  className="size-9 shrink-0 overflow-hidden rounded-lg bg-muted ring-1 ring-border/60"
+                  className="group flex min-w-0 flex-1 items-start gap-2.5"
                 >
-                  {avatarSrc ? (
-                    <img src={avatarSrc} alt="" className="size-full object-cover" />
-                  ) : (
-                    <div className="flex size-full items-center justify-center text-muted-foreground">
-                      <UserRound className="size-4" aria-hidden="true" />
-                    </div>
-                  )}
+                  <div className="size-9 shrink-0 overflow-hidden rounded-lg bg-muted ring-1 ring-border/60">
+                    {avatarSrc ? (
+                      <img src={avatarSrc} alt="" className="size-full object-cover" />
+                    ) : (
+                      <div className="flex size-full items-center justify-center text-muted-foreground">
+                        <UserRound className="size-4" aria-hidden="true" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="grid min-w-0 flex-1 gap-0.5">
+                    <span className="truncate text-caption font-medium group-hover:underline">
+                      @{status.username}
+                    </span>
+                    <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted-foreground tabular-nums">
+                      {status.currentGame ? (
+                        <span>Session {formatDuration(status.currentGame.sessionSec)}</span>
+                      ) : null}
+                      <span className="inline-flex items-center gap-1">
+                        <Clock3 className="size-3 shrink-0" aria-hidden="true" />
+                        {formatPlaytimeMinutes(totalRecentPlaytimeMin(status))} in last 2 weeks
+                      </span>
+                    </p>
+                  </div>
                 </a>
               ) : (
-                <div className="size-9 shrink-0 overflow-hidden rounded-lg bg-muted ring-1 ring-border/60">
-                  {avatarSrc ? (
-                    <img src={avatarSrc} alt="" className="size-full object-cover" />
-                  ) : (
-                    <div className="flex size-full items-center justify-center text-muted-foreground">
-                      <UserRound className="size-4" aria-hidden="true" />
-                    </div>
-                  )}
-                </div>
+                <>
+                  <div className="size-9 shrink-0 overflow-hidden rounded-lg bg-muted ring-1 ring-border/60">
+                    {avatarSrc ? (
+                      <img src={avatarSrc} alt="" className="size-full object-cover" />
+                    ) : (
+                      <div className="flex size-full items-center justify-center text-muted-foreground">
+                        <UserRound className="size-4" aria-hidden="true" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="grid min-w-0 flex-1 gap-0.5">
+                    <p className="truncate text-caption font-medium">@{status.username}</p>
+                    <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted-foreground tabular-nums">
+                      {status.currentGame ? (
+                        <span>Session {formatDuration(status.currentGame.sessionSec)}</span>
+                      ) : null}
+                      <span className="inline-flex items-center gap-1">
+                        <Clock3 className="size-3 shrink-0" aria-hidden="true" />
+                        {formatPlaytimeMinutes(totalRecentPlaytimeMin(status))} in last 2 weeks
+                      </span>
+                    </p>
+                  </div>
+                </>
               )}
-              <div className="grid min-w-0 flex-1 gap-0.5">
-                {profileHref ? (
-                  <a
-                    href={profileHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="truncate text-caption font-medium hover:underline"
-                  >
-                    @{status.username}
-                  </a>
-                ) : (
-                  <p className="truncate text-caption font-medium">@{status.username}</p>
-                )}
-                <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-micro text-muted-foreground tabular-nums">
-                  {status.currentGame ? (
-                    <span>Session {formatDuration(status.currentGame.sessionSec)}</span>
-                  ) : null}
-                  <span className="inline-flex items-center gap-1">
-                    <Clock3 className="size-3 shrink-0" aria-hidden="true" />
-                    {formatPlaytimeMinutes(totalRecentPlaytimeMin(status))} in last 2 weeks
-                  </span>
-                </p>
-              </div>
             </div>
             {recentGames.length > 0 ? (
               <div className={steamLayoutClasses.list}>
-                <p className="text-micro text-muted-foreground">Recently played</p>
+                <p className="text-caption text-muted-foreground">Recently played</p>
                 {recentGames.map((game) => {
                   const iconSrc = safeHttpUrl(game.iconUrl);
                   return (

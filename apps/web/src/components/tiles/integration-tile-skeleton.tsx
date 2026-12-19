@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 export const GoogleTileSkeleton = () => (
   <div className="grid gap-2" aria-hidden="true" data-testid="google-tile-skeleton">
     <Skeleton className={cn(skeletonSize.caption, "max-w-[55%]")} />
-    <Skeleton className={cn(skeletonSize.micro, "max-w-[40%]")} />
+    <Skeleton className={cn(skeletonSize.caption, "max-w-[40%]")} />
   </div>
 );
 
@@ -14,7 +14,7 @@ export const IntegrationTileSkeleton = () => (
       <Skeleton className={skeletonSize.avatar} />
       <div className="grid flex-1 gap-1.5">
         <Skeleton className={cn(skeletonSize.caption, "max-w-[40%]")} />
-        <Skeleton className={cn(skeletonSize.micro, "max-w-[55%]")} />
+        <Skeleton className={cn(skeletonSize.caption, "max-w-[55%]")} />
       </div>
     </div>
     <div className="grid grid-cols-2 gap-2">
@@ -22,7 +22,7 @@ export const IntegrationTileSkeleton = () => (
       <Skeleton className={cn(skeletonSize.panel, "bg-muted/40")} />
     </div>
     <div className="grid gap-1.5">
-      <Skeleton className={cn(skeletonSize.micro, "w-16")} />
+      <Skeleton className={cn(skeletonSize.caption, "w-16")} />
       <Skeleton className={skeletonSize.caption} />
       <Skeleton className={cn(skeletonSize.caption, "max-w-[85%]")} />
     </div>

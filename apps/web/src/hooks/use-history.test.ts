@@ -197,7 +197,7 @@ describe("useHistory", () => {
     });
     expect(harness.read().history).toMatchObject({
       status: "ready",
-      entries: [{ appName: "Code", durationSec: 100 }],
+      entries: expect.arrayContaining([expect.objectContaining({ appName: "Code" })]),
     });
 
     await act(async () => {
@@ -267,6 +267,63 @@ describe("useHistory", () => {
     expect(harness.read().history).toMatchObject({
       status: "ready",
       entries: [{ appName: "Code", durationSec: 110 }],
+    });
+  });
+
+  it("keeps today's live session when returning from another day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 19, 12, 0, 0));
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const from = new URL(String(input), "http://localhost").searchParams.get("from");
+      const fromDate = from ? new Date(from) : null;
+      if (fromDate?.getDate() === 18) {
+        return jsonResponse([]);
+      }
+      return jsonResponse([{ appName: "Code", durationSec: 100 }]);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const harness = renderHistory();
+    await act(async () => {
+      root.render(createElement(harness.probe));
+    });
+
+    vi.setSystemTime(new Date(2026, 9, 19, 12, 0, 5));
+    await act(async () => {
+      harness.setTelemetry(telemetry("Notes", "2026-10-19T12:00:05.000Z"));
+    });
+    expect(harness.read().history).toMatchObject({
+      status: "ready",
+      entries: expect.arrayContaining([
+        expect.objectContaining({ appName: "Edge" }),
+        expect.objectContaining({ appName: "Code", durationSec: 100 }),
+      ]),
+    });
+
+    await act(async () => {
+      harness.read().stepDay(-1);
+    });
+    expect(harness.read().history.status).not.toBe("ready");
+
+    vi.setSystemTime(new Date(2026, 9, 19, 12, 0, 12));
+    await act(async () => {
+      harness.setTelemetry(telemetry("Edge", "2026-10-19T12:00:12.000Z"));
+    });
+
+    await act(async () => {
+      harness.read().stepDay(1);
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(harness.read().history.status).not.toBe("empty");
+    expect(harness.read().history.status).not.toBe("loading");
+    expect(harness.read().history).toMatchObject({
+      status: "ready",
+      entries: expect.arrayContaining([
+        expect.objectContaining({ appName: "Code", durationSec: 100 }),
+        expect.objectContaining({ appName: "Edge" }),
+      ]),
     });
   });
 

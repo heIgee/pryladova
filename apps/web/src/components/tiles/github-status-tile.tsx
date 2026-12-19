@@ -32,8 +32,30 @@ const ciStatusLabel = (status: CiCheckStatus): string => {
       return "No runs";
     case "denied":
       return "No access";
-    default:
+    case "unknown":
       return "Unknown";
+    default: {
+      const unhandled: never = status;
+      throw new Error(`Unhandled CI status: ${String(unhandled)}`);
+    }
+  }
+};
+
+const ciStatusVariant = (status: CiCheckStatus): "destructive" | "secondary" => {
+  switch (status) {
+    case "failure":
+      return "destructive";
+    case "pending":
+    case "success":
+    case "skipped":
+    case "none":
+    case "denied":
+    case "unknown":
+      return "secondary";
+    default: {
+      const unhandled: never = status;
+      throw new Error(`Unhandled CI status: ${String(unhandled)}`);
+    }
   }
 };
 
@@ -51,7 +73,7 @@ const StatCell = ({
   valueClassName: string;
 }) => (
   <div className={cellClassName}>
-    <div className="flex items-center gap-1 text-micro text-muted-foreground">
+    <div className="flex items-center gap-1 text-caption text-muted-foreground">
       {icon}
       <span>{label}</span>
     </div>
@@ -75,18 +97,11 @@ export const GithubStatusTile = ({
   const avatarSrc = status.status === "ready" ? safeHttpUrl(status.avatarUrl) : null;
   const avatarFrameClass =
     "size-9 shrink-0 overflow-hidden rounded-lg bg-muted ring-1 ring-border/60";
-  let avatar: ReactNode = null;
-  if (avatarSrc) {
-    avatar = profileHref ? (
-      <a href={profileHref} target="_blank" rel="noreferrer" className={avatarFrameClass}>
-        <img src={avatarSrc} alt="" className="size-full object-cover" />
-      </a>
-    ) : (
-      <div className={avatarFrameClass}>
-        <img src={avatarSrc} alt="" className="size-full object-cover" />
-      </div>
-    );
-  }
+  const avatar = avatarSrc ? (
+    <div className={avatarFrameClass}>
+      <img src={avatarSrc} alt="" className="size-full object-cover" />
+    </div>
+  ) : null;
 
   return (
     <Card size="sm" className={cn(bentoTileCardClassName, className)} data-testid="github-tile">
@@ -104,7 +119,7 @@ export const GithubStatusTile = ({
         {status.status === "disabled" ? (
           <div className="grid gap-1">
             <p className="text-caption text-muted-foreground">Not configured</p>
-            <p className="text-micro text-muted-foreground/80">
+            <p className="text-caption text-muted-foreground">
               Set GITHUB_TOKEN and GITHUB_USERNAME
             </p>
           </div>
@@ -116,26 +131,34 @@ export const GithubStatusTile = ({
         ) : null}
         {status.status === "ready" ? (
           <>
-            <div className="flex items-center gap-2.5">
-              {avatar}
-              <div className="min-w-0 flex-1">
-                {profileHref ? (
-                  <a
-                    href={profileHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="truncate text-caption font-medium hover:underline"
-                  >
+            {profileHref ? (
+              <a
+                href={profileHref}
+                target="_blank"
+                rel="noreferrer"
+                className="group flex min-w-0 items-center gap-2.5"
+              >
+                {avatar}
+                <div className="min-w-0 flex-1">
+                  <span className="truncate text-caption font-medium group-hover:underline">
                     @{status.username}
-                  </a>
-                ) : (
+                  </span>
+                  <p className="text-caption text-muted-foreground tabular-nums">
+                    {status.publicRepos} repos · {status.followers} followers
+                  </p>
+                </div>
+              </a>
+            ) : (
+              <div className="flex items-center gap-2.5">
+                {avatar}
+                <div className="min-w-0 flex-1">
                   <span className="truncate text-caption font-medium">@{status.username}</span>
-                )}
-                <p className="text-micro text-muted-foreground tabular-nums">
-                  {status.publicRepos} repos · {status.followers} followers
-                </p>
+                  <p className="text-caption text-muted-foreground tabular-nums">
+                    {status.publicRepos} repos · {status.followers} followers
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <StatCell
                 icon={<GitCommitHorizontal className="size-3" aria-hidden="true" />}
@@ -154,21 +177,21 @@ export const GithubStatusTile = ({
             </div>
             {checks.length > 0 ? (
               <div className="mt-auto grid auto-rows-min content-start gap-1">
-                <p className="text-micro text-muted-foreground">Latest CI</p>
+                <p className="text-caption text-muted-foreground">Latest CI</p>
                 {checks.map((check) => (
                   <div
                     key={check.repo}
                     className="flex min-w-0 items-center justify-between gap-2 text-caption"
                   >
                     <span className="truncate text-muted-foreground">{check.repo}</span>
-                    <Badge variant="outline" className="h-5 px-1.5 text-micro">
+                    <Badge variant={ciStatusVariant(check.status)}>
                       {ciStatusLabel(check.status)}
                     </Badge>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="mt-auto flex items-center gap-1.5 text-micro text-muted-foreground">
+              <div className="mt-auto flex items-center gap-1.5 text-caption text-muted-foreground">
                 <Users className="size-3" aria-hidden="true" />
                 <span>No recent CI runs</span>
               </div>

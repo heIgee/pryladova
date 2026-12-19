@@ -40,7 +40,7 @@ export const GoogleTasksTile = ({
       title="Tasks"
       action={
         status.status === "ready" ? (
-          <span className="text-micro text-muted-foreground tabular-nums">
+          <span className="text-caption text-muted-foreground tabular-nums">
             {status.openCount} open
           </span>
         ) : null
@@ -51,13 +51,13 @@ export const GoogleTasksTile = ({
       {status.status === "disabled" ? (
         <div className="grid gap-1">
           <p className="text-caption text-muted-foreground">Not configured</p>
-          <p className="text-micro text-muted-foreground/80">
+          <p className="text-caption text-muted-foreground">
             Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI
           </p>
         </div>
       ) : null}
       {status.status === "needs_auth" ? (
-        <div className="grid gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <p className="text-caption text-muted-foreground">Google not connected</p>
           <GoogleConnectLink label="Connect Google" />
         </div>
@@ -67,7 +67,7 @@ export const GoogleTasksTile = ({
           <p className="text-caption text-destructive" aria-live="polite">
             GOOGLE_REFRESH_TOKEN is invalid
           </p>
-          <p className="text-micro text-muted-foreground/80">
+          <p className="text-caption text-muted-foreground">
             Fix or remove the env override, then restart the API
           </p>
         </div>
@@ -79,7 +79,7 @@ export const GoogleTasksTile = ({
       ) : null}
       {status.status === "ready" ? (
         <>
-          <p className="text-micro text-muted-foreground tabular-nums">
+          <p className="text-caption text-muted-foreground tabular-nums">
             {status.dueTodayCount} due today
           </p>
           {status.tasks.length > 0 ? (
@@ -90,7 +90,7 @@ export const GoogleTasksTile = ({
                   className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-muted/40 px-2.5 py-2 text-caption"
                 >
                   <span className="truncate font-medium">{task.title}</span>
-                  <span className="shrink-0 text-micro text-muted-foreground tabular-nums">
+                  <span className="shrink-0 text-caption text-muted-foreground tabular-nums">
                     {formatDue(task.dueAt, nowMs)}
                   </span>
                 </div>

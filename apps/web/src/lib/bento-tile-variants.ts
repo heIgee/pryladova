@@ -95,5 +95,5 @@ export const integrationListCap = (row: number): number => row + Math.max(1, row
 export const steamLayoutClasses = {
   body: "flex min-h-0 flex-1 flex-col gap-2 overflow-hidden py-2",
   profile: "shrink-0",
-  list: "mt-auto grid auto-rows-min content-start gap-1",
+  list: "grid auto-rows-min content-start gap-1",
 };

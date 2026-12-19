@@ -1,4 +1,4 @@
-import { Moon, RotateCcw, Sun } from "lucide-react";
+import { LogOut, Moon, RotateCcw, Sun } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useDisplayedRelease } from "@/hooks/use-api-release";
 import { headerIconButtonClassName } from "@/lib/header-chrome";
@@ -6,39 +6,32 @@ import { formatReleaseShort } from "@/lib/release";
 import { persistTheme, resolveTheme, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-export const ReleaseTag = () => {
-  const { release, title } = useDisplayedRelease();
-  const short = formatReleaseShort(release);
-
-  return (
-    <p
-      className="pb-6 text-center font-sans text-micro text-muted-foreground tabular-nums"
-      title={title}
-    >
-      {short}
-    </p>
-  );
-};
-
 export const Shell = ({
   children,
   centered = false,
 }: {
   children: ReactNode;
   centered?: boolean;
-}) => (
-  <main className="flex min-h-screen flex-col bg-background">
-    <div
-      className={cn(
-        "mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4",
-        centered ? "items-center justify-center py-8" : "py-8",
-      )}
+}) => {
+  const { release, title } = useDisplayedRelease();
+
+  return (
+    <main
+      className="flex min-h-screen flex-col bg-background font-sans"
+      data-release={formatReleaseShort(release)}
+      data-release-title={title}
     >
-      {children}
-    </div>
-    <ReleaseTag />
-  </main>
-);
+      <div
+        className={cn(
+          "mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4",
+          centered ? "items-center justify-center py-8" : "py-8",
+        )}
+      >
+        {children}
+      </div>
+    </main>
+  );
+};
 
 const PANEL_SUBTITLES = {
   live: "Live desktop presence",
@@ -54,8 +47,8 @@ export const PageHeader = ({
   action?: ReactNode;
   subtitle?: keyof typeof PANEL_SUBTITLES;
 }) => (
-  <header className="flex items-center justify-between gap-4">
-    <div>
+  <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+    <div className="min-w-0">
       <h1 className="font-heading text-2xl font-medium tracking-tight">Pryladova</h1>
       <p
         className={cn(
@@ -101,5 +94,24 @@ export const LayoutResetButton = ({ onReset }: { onReset: () => void }) => (
     data-testid="dashboard-layout-reset"
   >
     <RotateCcw className="size-4" aria-hidden="true" />
+  </button>
+);
+
+export const SignOutButton = ({
+  onSignOut,
+  pending,
+}: {
+  onSignOut: () => void;
+  pending: boolean;
+}) => (
+  <button
+    type="button"
+    onClick={onSignOut}
+    disabled={pending}
+    className={headerIconButtonClassName}
+    aria-label="Sign out"
+    title="Sign out"
+  >
+    <LogOut className="size-4" aria-hidden="true" />
   </button>
 );

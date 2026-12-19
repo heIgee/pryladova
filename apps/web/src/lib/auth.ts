@@ -1,4 +1,9 @@
-import { AUTH_LOGIN_ROUTE, AUTH_SESSION_ROUTE, parseAuthSessionResponse } from "@pryladova/shared";
+import {
+  AUTH_LOGIN_ROUTE,
+  AUTH_LOGOUT_ROUTE,
+  AUTH_SESSION_ROUTE,
+  parseAuthSessionResponse,
+} from "@pryladova/shared";
 import { ApiUnavailableError, apiFetch } from "./api-fetch.js";
 
 const TRANSIENT_STATUSES = new Set([502, 504]);
@@ -24,7 +29,7 @@ export const login = async (password: string): Promise<void> => {
   });
 
   if (response.status === 401) {
-    throw new Error("Invalid password");
+    throw new Error("Wrong password");
   }
 
   if (TRANSIENT_STATUSES.has(response.status)) {
@@ -33,5 +38,17 @@ export const login = async (password: string): Promise<void> => {
 
   if (!response.ok) {
     throw new Error(`Login failed (${response.status})`);
+  }
+};
+
+export const logout = async (): Promise<void> => {
+  const response = await apiFetch(AUTH_LOGOUT_ROUTE, { method: "POST" });
+
+  if (TRANSIENT_STATUSES.has(response.status)) {
+    throw new ApiUnavailableError();
+  }
+
+  if (!response.ok) {
+    throw new Error(`Sign out failed (${response.status})`);
   }
 };

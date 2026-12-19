@@ -1,3 +1,4 @@
+import type { WeatherResponse } from "@pryladova/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -68,7 +69,28 @@ const popoverRowClassName =
   "flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-caption text-foreground transition-colors hover:bg-muted";
 
 const WEATHER_POPOVER_MARGIN_PX = 16;
-const WEATHER_POPOVER_WIDTH_PX = 288;
+const WEATHER_POPOVER_WIDTH_PX = 360;
+
+export const shortWeatherLocationLabel = (label: string): string => {
+  const city = label.split(",")[0]?.trim();
+  return city && city.length > 0 ? city : label.trim();
+};
+
+export const weatherChipLabel = (
+  weather: WeatherResponse,
+  locationLabel: string | null,
+): string => {
+  if (weather.status === "ready") {
+    return `${Math.round(weather.temperatureC)}° · ${weather.condition}`;
+  }
+  if (weather.status === "unavailable") {
+    return "Unavailable";
+  }
+  if (locationLabel) {
+    return shortWeatherLocationLabel(locationLabel);
+  }
+  return "Set location";
+};
 
 type WeatherPopoverPlace = {
   top: number;
@@ -218,7 +240,7 @@ const WeatherLocationPopover = ({
         )}
       >
         {locationLabel ? (
-          <p className="min-w-0 flex-1 text-micro break-words text-muted-foreground">
+          <p className="min-w-0 flex-1 text-caption break-words text-muted-foreground">
             {locationLabel}
           </p>
         ) : null}
@@ -249,12 +271,12 @@ const WeatherLocationPopover = ({
       </button>
 
       {geoError ? (
-        <p className="mb-2 text-micro text-destructive" aria-live="polite">
+        <p className="mb-2 text-caption text-destructive" aria-live="polite">
           {geoError}
         </p>
       ) : null}
 
-      <label htmlFor={inputId} className="mb-1 block text-micro text-muted-foreground">
+      <label htmlFor={inputId} className="mb-1 block text-caption text-muted-foreground">
         Search city
       </label>
       <input
@@ -311,7 +333,7 @@ const WeatherLocationPopover = ({
       />
 
       {searchError ? (
-        <p className="mb-1 text-micro text-muted-foreground" aria-live="polite">
+        <p className="mb-1 text-caption text-muted-foreground" aria-live="polite">
           {searchError}
         </p>
       ) : null}
@@ -320,7 +342,7 @@ const WeatherLocationPopover = ({
         ref={listboxRef}
         id={listboxId}
         role="listbox"
-        className="max-h-40 overflow-y-auto overscroll-contain"
+        className="max-h-64 overflow-y-auto overscroll-contain"
       >
         {results.map((result, index) => (
           <button
@@ -329,7 +351,12 @@ const WeatherLocationPopover = ({
             type="button"
             role="option"
             aria-selected={index === activeOptionIndex}
-            className={cn(popoverRowClassName, index === activeOptionIndex && "bg-muted")}
+            className={cn(
+              popoverRowClassName,
+              "whitespace-normal",
+              index === activeOptionIndex &&
+                "bg-accent text-accent-foreground ring-2 ring-ring ring-inset",
+            )}
             onClick={() => {
               handlePick(result);
             }}
@@ -476,13 +503,8 @@ export const WeatherHeader = () => {
     });
   };
 
-  let chipLabel = "Set location";
-  if (weather.status === "ready") {
-    chipLabel = `${Math.round(weather.temperatureC)}° · ${weather.condition}`;
-  } else if (weather.status === "unavailable") {
-    chipLabel = "Unavailable";
-  }
-
+  const weatherLoading = weather.status === "disabled" && weatherLocation !== null;
+  const chipLabel = weatherChipLabel(weather, locationLabel);
   const Icon = weather.status === "ready" ? weatherCodeToIcon(weather.weatherCode) : MapPin;
 
   return (
@@ -490,15 +512,19 @@ export const WeatherHeader = () => {
       <button
         ref={anchorRef}
         type="button"
-        className={open ? headerChipOpenClassName : headerChipClassName}
+        className={cn(
+          open ? headerChipOpenClassName : headerChipClassName,
+          "min-w-32 text-caption",
+        )}
         aria-expanded={open}
         aria-haspopup="dialog"
+        aria-busy={weatherLoading}
         onClick={() => {
           setOpen((value) => !value);
         }}
       >
-        <Icon className="size-3 shrink-0" aria-hidden="true" />
-        <span className="whitespace-nowrap">{chipLabel}</span>
+        <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+        <span className="max-w-40 truncate whitespace-nowrap">{chipLabel}</span>
       </button>
 
       {open ? (

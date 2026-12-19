@@ -22,6 +22,15 @@ test.describe("panel", () => {
   test("shows login before authenticated", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByText("Session expired. Sign in again.")).toHaveCount(0);
+  });
+
+  test("signs out from the header and returns to login", async ({ page }) => {
+    await page.goto("/");
+    await login(page);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByText("Session expired. Sign in again.")).toHaveCount(0);
   });
 
   test("shows clean dashboard and single stale hint before agent connects", async ({ page }) => {

@@ -1,6 +1,12 @@
 import { DashboardGrid } from "@/components/layout/dashboard-grid";
 import { DashboardTileShell } from "@/components/layout/dashboard-tile-shell";
-import { LayoutResetButton, PageHeader, Shell, ThemeToggle } from "@/components/layout/shell";
+import {
+  LayoutResetButton,
+  PageHeader,
+  Shell,
+  SignOutButton,
+  ThemeToggle,
+} from "@/components/layout/shell";
 import { LoginForm } from "@/components/login-form";
 import { WeatherHeader } from "@/components/weather-header";
 import { useAuth } from "@/hooks/use-auth";
@@ -37,7 +43,15 @@ import { resolveHistoryLiveCapMs } from "@/lib/history-live";
 import { getAgentLastSeenMs, isHostMetricsStale } from "@/lib/panel";
 import { isDashboardTileVisible, renderDashboardTile } from "@/lib/render-dashboard-tile";
 
-const Dashboard = () => {
+const Dashboard = ({
+  onSignOut,
+  signOutPending,
+  signOutError,
+}: {
+  onSignOut: () => void;
+  signOutPending: boolean;
+  signOutError: string | null;
+}) => {
   const { panel, panelSubtitle, showAgentHint, agentLive, streamConnected, connectFailed, nowMs } =
     usePanelTelemetry();
   const {
@@ -323,16 +337,22 @@ const Dashboard = () => {
   };
 
   const headerAction = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <WeatherHeader />
       <ThemeToggle />
       <LayoutResetButton onReset={resetLayout} />
+      <SignOutButton onSignOut={onSignOut} pending={signOutPending} />
     </div>
   );
 
   return (
     <Shell>
       <PageHeader action={headerAction} subtitle={panelSubtitle} />
+      {signOutError ? (
+        <p className="text-caption text-destructive" aria-live="polite">
+          {signOutError}
+        </p>
+      ) : null}
       <DashboardGrid
         visibleTileIds={visibleTileIds}
         placements={tilePlacements}
@@ -362,13 +382,25 @@ const Dashboard = () => {
 };
 
 export const App = () => {
-  const { status, error, loginFieldError, loginFormAction, loginPending } = useAuth();
+  const {
+    status,
+    error,
+    loginFieldError,
+    loginFormAction,
+    loginPending,
+    clearLoginError,
+    signOut,
+    signOutPending,
+    signOutError,
+  } = useAuth();
 
   if (status === "loading") {
     return (
-      <Shell>
-        <PageHeader />
-        <p className="text-muted-foreground">Loading…</p>
+      <Shell centered>
+        <div className="flex w-full max-w-sm flex-col gap-5">
+          <PageHeader />
+          <p className="text-muted-foreground">Loading…</p>
+        </div>
       </Shell>
     );
   }
@@ -380,9 +412,12 @@ export const App = () => {
         fieldError={loginFieldError}
         formAction={loginFormAction}
         pending={loginPending}
+        onClearError={clearLoginError}
       />
     );
   }
 
-  return <Dashboard />;
+  return (
+    <Dashboard onSignOut={signOut} signOutPending={signOutPending} signOutError={signOutError} />
+  );
 };

@@ -126,10 +126,10 @@ export const expectIntegrationSkeletonGeometry = async (tile: Locator): Promise<
     height: skeletonBlockHeightPx.avatar,
   });
   await expectExactHeight(skeletonBlocks.nth(1), skeletonBlockHeightPx.caption);
-  await expectExactHeight(skeletonBlocks.nth(2), skeletonBlockHeightPx.micro);
+  await expectExactHeight(skeletonBlocks.nth(2), skeletonBlockHeightPx.caption);
   await expectExactHeight(skeletonBlocks.nth(3), skeletonBlockHeightPx.panel);
   await expectExactHeight(skeletonBlocks.nth(4), skeletonBlockHeightPx.panel);
-  await expectExactHeight(skeletonBlocks.nth(5), skeletonBlockHeightPx.micro);
+  await expectExactHeight(skeletonBlocks.nth(5), skeletonBlockHeightPx.caption);
   await expectExactHeight(skeletonBlocks.nth(6), skeletonBlockHeightPx.caption);
   await expectExactHeight(skeletonBlocks.nth(7), skeletonBlockHeightPx.caption);
 };

@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 export type BentoTileHeaderProps = {
   icon: ReactNode;
   title: string;
+  /** Accessible name for the drag handle. Defaults to `title`. */
+  dragLabel?: string;
   /** `undefined` omits the slot. `null` keeps it and hides the text until the value is ready. */
   detail?: string | null;
   action?: ReactNode;
@@ -31,6 +33,7 @@ export type BentoTileHeaderProps = {
 export const BentoTileHeader = ({
   icon,
   title,
+  dragLabel,
   detail,
   action,
   aroundTitle,
@@ -44,7 +47,7 @@ export const BentoTileHeader = ({
     useDashboardTileShellContext();
   const handleClassName = cn(
     "flex min-w-0 items-center gap-1.5",
-    stackAction ? "w-full md:w-auto md:flex-1" : "flex-1",
+    stackAction ? "w-full max-md:flex-wrap md:flex-1" : "flex-1",
     dragListeners ? "cursor-grab active:cursor-grabbing" : null,
   );
   const iconNode = (
@@ -71,6 +74,7 @@ export const BentoTileHeader = ({
         <span
           className={cn(
             "shrink-0 text-micro text-muted-foreground",
+            stackAction && "max-md:hidden",
             detail === null && "invisible",
           )}
           aria-hidden="true"
@@ -80,6 +84,7 @@ export const BentoTileHeader = ({
         <span
           className={cn(
             "min-w-0 truncate text-micro text-muted-foreground",
+            stackAction && "max-md:basis-full max-md:overflow-visible max-md:whitespace-normal",
             detail === null && "invisible",
           )}
         >
@@ -106,7 +111,7 @@ export const BentoTileHeader = ({
         {...(dragListeners ?? {})}
         role="button"
         tabIndex={0}
-        aria-label={`Drag ${title}`}
+        aria-label={`Drag ${dragLabel ?? title}`}
         data-testid="dashboard-tile-drag-handle"
       >
         {handleLabel}
@@ -120,7 +125,7 @@ export const BentoTileHeader = ({
         className={cn(handleClassName, "border-0 bg-transparent p-0 text-left text-inherit")}
         {...dragAttributes}
         {...(dragListeners ?? {})}
-        aria-label={`Drag ${title}`}
+        aria-label={`Drag ${dragLabel ?? title}`}
         data-testid="dashboard-tile-drag-handle"
       >
         {handleLabel}
@@ -153,7 +158,7 @@ export const BentoTileHeader = ({
         <span
           className={cn(
             "flex shrink-0 items-center gap-1.5",
-            stackAction ? "h-9 w-full justify-end md:ml-auto md:h-5 md:w-auto" : "ml-auto h-5",
+            stackAction ? "h-11 w-full justify-end md:ml-auto md:h-5 md:w-auto" : "ml-auto h-5",
           )}
         >
           {action}

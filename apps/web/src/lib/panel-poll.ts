@@ -254,6 +254,12 @@ export const subscribePanelSessionLost = (listener: () => void): (() => void) =>
   };
 };
 
+export const stopPanelStream = (): void => {
+  const store = getStore();
+  cancelPendingStop();
+  stop(store);
+};
+
 export const subscribePanelPoll = (listener: () => void): (() => void) => {
   const store = getStore();
   cancelPendingStop();

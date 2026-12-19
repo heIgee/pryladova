@@ -16,7 +16,9 @@ import { integrationListCap } from "@/lib/bento-tile-variants";
 import { headerIconButtonSmClassName } from "@/lib/header-chrome";
 import {
   fitHistoryRows,
+  formatAppCount,
   formatDurationSec,
+  gapForHistoryRowCount,
   partitionHistoryEntries,
   summarizeHistoryEntries,
 } from "@/lib/history";
@@ -24,6 +26,24 @@ import { cn } from "@/lib/utils";
 
 const NOW_CHIP_CLASS =
   "inline-flex h-5 min-w-9 shrink-0 items-center justify-center rounded-md px-2 text-micro font-medium leading-none";
+
+const APP_SHADE_BAR_CLASS = [
+  "bg-primary",
+  "bg-muted-foreground",
+  "bg-ring",
+  "bg-primary/60",
+] as const;
+
+const APP_SHADE_VARS = ["--primary", "--muted-foreground", "--ring", "--primary"] as const;
+
+const APP_SHADE_ALPHA = [1, 1, 1, 0.6] as const;
+
+const shadeIndexForRank = (rank: number): number => rank % APP_SHADE_BAR_CLASS.length;
+
+const shadeIndexForApp = (appName: string, rankedNames: readonly string[]): number => {
+  const rank = rankedNames.indexOf(appName);
+  return shadeIndexForRank(rank < 0 ? rankedNames.length : rank);
+};
 
 const NowChipSlot = ({ active }: { active: boolean }) => (
   <span
@@ -42,6 +62,7 @@ const HistoryBarRow = ({
   durationSec,
   switchCount = 0,
   widthPercent,
+  shadeIndex,
   active = false,
   muted = false,
 }: {
@@ -49,6 +70,7 @@ const HistoryBarRow = ({
   durationSec: number;
   switchCount?: number;
   widthPercent: number;
+  shadeIndex: number;
   active?: boolean;
   muted?: boolean;
 }) => (
@@ -60,18 +82,31 @@ const HistoryBarRow = ({
       </div>
       <span className="inline-flex shrink-0 items-center gap-1.5 text-muted-foreground tabular-nums">
         <span
-          className={cn("min-w-6 text-right text-micro", switchCount > 0 ? null : "invisible")}
+          className={cn("min-w-6 text-right", switchCount > 0 ? null : "invisible")}
           aria-hidden={switchCount <= 0}
-          title={switchCount > 0 ? `${switchCount} focus changes` : undefined}
         >
-          {switchCount > 0 ? `${switchCount}×` : "0×"}
+          {switchCount > 0 ? (
+            <>
+              <span aria-hidden="true">{switchCount}×</span>
+              <span className="sr-only">
+                {switchCount} {switchCount === 1 ? "focus change" : "focus changes"}
+              </span>
+            </>
+          ) : (
+            "0×"
+          )}
         </span>
         <span>{formatDurationSec(durationSec)}</span>
       </span>
     </div>
     <div className={cn("h-2 rounded-full bg-muted", active && "ring-1 ring-primary/40")}>
       <div
-        className={cn("h-2 rounded-full", muted ? "bg-muted-foreground/40" : "bg-primary/70")}
+        className={cn(
+          "h-2 rounded-full",
+          muted
+            ? "bg-muted-foreground/40"
+            : (APP_SHADE_BAR_CLASS[shadeIndex] ?? APP_SHADE_BAR_CLASS[0]),
+        )}
         style={{ width: `${widthPercent}%` }}
       />
     </div>
@@ -102,7 +137,7 @@ const DayChevron = ({
         type="button"
         disabled={!enabled}
         className={cn(
-          "inline-flex size-9 items-center justify-center text-muted-foreground md:size-3.5",
+          "inline-flex size-11 items-center justify-center text-muted-foreground md:size-3.5",
           enabled ? "cursor-default hover:text-foreground" : "pointer-events-none opacity-30",
         )}
         aria-label={label}
@@ -119,16 +154,6 @@ const DayChevron = ({
 
 const formatLocalClock = (date: Date): string =>
   new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(date);
-
-const STRIP_ALPHAS = [1, 0.65, 0.4, 0.2] as const;
-
-const shadeIndexForApp = (appName: string): number => {
-  let hash = 0;
-  for (const char of appName) {
-    hash = (hash + char.charCodeAt(0)) % STRIP_ALPHAS.length;
-  }
-  return hash;
-};
 
 type HistoryStripSlice = {
   appName: string;
@@ -161,23 +186,20 @@ const recordedHistorySpan = (spans: HistorySpan[]): { startMs: number; endMs: nu
   return { startMs, endMs };
 };
 
-const buildHistoryStripSlices = (spans: HistorySpan[]): HistoryStripSlice[] => {
+const buildHistoryStripSlices = (
+  spans: HistorySpan[],
+  rankedNames: readonly string[],
+): HistoryStripSlice[] => {
   const slices: HistoryStripSlice[] = [];
-  let previousShade = -1;
   for (const span of spans) {
     const startMs = Date.parse(span.startedAt);
     const endMs = Date.parse(span.endedAt);
     if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
       continue;
     }
-    let shadeIndex = shadeIndexForApp(span.appName);
-    if (shadeIndex === previousShade) {
-      shadeIndex = (shadeIndex + 1) % STRIP_ALPHAS.length;
-    }
-    previousShade = shadeIndex;
     slices.push({
       appName: span.appName,
-      shadeIndex,
+      shadeIndex: shadeIndexForApp(span.appName, rankedNames),
       startMs,
       endMs,
       ...(span.closeReason ? { closeReason: span.closeReason } : {}),
@@ -211,6 +233,12 @@ const findHistoryStripSlice = (
   return null;
 };
 
+const shadeFillStyle = (canvas: HTMLCanvasElement, shadeIndex: number): string => {
+  const token = APP_SHADE_VARS[shadeIndex] ?? APP_SHADE_VARS[0];
+  const value = getComputedStyle(canvas).getPropertyValue(token).trim();
+  return value.length > 0 ? value : getComputedStyle(canvas).color;
+};
+
 const paintHistoryStrip = (
   canvas: HTMLCanvasElement,
   slices: HistoryStripSlice[],
@@ -234,11 +262,11 @@ const paintHistoryStrip = (
   }
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   context.clearRect(0, 0, rect.width, rect.height);
-  context.fillStyle = getComputedStyle(canvas).color;
   for (const slice of slices) {
     const x = ((slice.startMs - dayStartMs) / daySpanMs) * rect.width;
     const sliceWidth = ((slice.endMs - slice.startMs) / daySpanMs) * rect.width;
-    context.globalAlpha = STRIP_ALPHAS[slice.shadeIndex] ?? 1;
+    context.fillStyle = shadeFillStyle(canvas, slice.shadeIndex);
+    context.globalAlpha = APP_SHADE_ALPHA[slice.shadeIndex] ?? 1;
     context.fillRect(x, 0, Math.max(sliceWidth, 1), rect.height);
   }
   context.globalAlpha = 1;
@@ -248,10 +276,12 @@ const HistoryDayStrip = ({
   spans,
   dayRange,
   fitted,
+  rankedNames,
 }: {
   spans: HistorySpan[];
   dayRange: { from: string; to: string };
   fitted: boolean;
+  rankedNames: readonly string[];
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hoverTimeRef = useRef<number | null>(null);
@@ -260,7 +290,7 @@ const HistoryDayStrip = ({
   const dayEnd = new Date(dayRange.to);
   const dayStartMs = dayStart.getTime();
   const daySpanMs = Math.max(dayEnd.getTime() - dayStartMs, 1);
-  const slices = buildHistoryStripSlices(spans);
+  const slices = buildHistoryStripSlices(spans, rankedNames);
   const recordedStartMs = slices[0]?.startMs ?? dayStartMs;
   const recordedEndMs = slices.at(-1)?.endMs ?? dayStartMs + daySpanMs;
   const canFit = slices.length > 0 && recordedEndMs - recordedStartMs < daySpanMs * 0.9;
@@ -291,12 +321,12 @@ const HistoryDayStrip = ({
     if (hoverTime === null) {
       return;
     }
-    const nextSlices = buildHistoryStripSlices(spans);
+    const nextSlices = buildHistoryStripSlices(spans, rankedNames);
     setActive((current) => {
       const next = findHistoryStripSlice(nextSlices, hoverTime);
       return current === next ? current : next;
     });
-  }, [spans]);
+  }, [rankedNames, spans]);
 
   const trackClientX = (currentTarget: HTMLDivElement, clientX: number) => {
     const rect = currentTarget.getBoundingClientRect();
@@ -386,7 +416,7 @@ const HistoryDayStrip = ({
           </div>
         ) : null}
       </div>
-      <div className="mt-1 flex justify-between text-micro text-muted-foreground">
+      <div className="mt-1 flex justify-between gap-2 text-micro whitespace-nowrap text-muted-foreground">
         <span>{viewStartLabel}</span>
         <span>{viewMidLabel}</span>
         <span>{viewEndLabel}</span>
@@ -407,7 +437,7 @@ const HistoryLoadingSkeleton = () => (
             <NowChipSlot active={false} />
           </div>
           <span className="inline-flex shrink-0 items-center gap-1.5">
-            <span aria-hidden className="invisible min-w-6 text-micro">
+            <span aria-hidden className="invisible min-w-6">
               0×
             </span>
             <Skeleton className={skeletonSize.duration} />
@@ -423,11 +453,13 @@ const HistoryBars = ({
   entries,
   other,
   activeAppName,
+  rankedNames,
   gapPx,
 }: {
   entries: HistoryEntry[];
   other: { appCount: number; durationSec: number } | null;
   activeAppName?: string | null;
+  rankedNames: readonly string[];
   gapPx?: number;
 }) => {
   const barEntries = other
@@ -446,21 +478,64 @@ const HistoryBars = ({
             durationSec={entry.durationSec}
             switchCount={entry.switchCount}
             widthPercent={widthPercent}
+            shadeIndex={shadeIndexForApp(entry.appName, rankedNames)}
             active={activeAppName === entry.appName}
           />
         );
       })}
       {other ? (
         <HistoryBarRow
-          appName={`Other · ${other.appCount} apps`}
+          appName={`Other · ${formatAppCount(other.appCount)}`}
           durationSec={other.durationSec}
           widthPercent={Math.max(4, Math.round((other.durationSec / maxDuration) * 100))}
+          shadeIndex={0}
           muted
         />
       ) : null}
     </ul>
   );
 };
+
+const StripScaleToggle = ({
+  fitted,
+  onFittedChange,
+}: {
+  fitted: boolean;
+  onFittedChange: (fitted: boolean) => void;
+}) => (
+  <fieldset
+    className="m-0 inline-flex min-w-0 shrink-0 rounded-md border-0 bg-muted p-0.5"
+    aria-label="Day timeline scale"
+    data-testid="history-day-strip-scale"
+  >
+    <button
+      type="button"
+      className={cn(
+        "inline-flex h-11 items-center rounded-sm px-2 text-caption md:h-7 md:px-1.5 md:text-micro",
+        fitted ? "bg-background text-foreground" : "text-muted-foreground hover:text-foreground",
+      )}
+      aria-pressed={fitted}
+      onClick={() => {
+        onFittedChange(true);
+      }}
+    >
+      Active hours
+    </button>
+    <button
+      type="button"
+      className={cn(
+        "inline-flex h-11 items-center rounded-sm px-2 text-caption md:h-7 md:px-1.5 md:text-micro",
+        fitted ? "text-muted-foreground hover:text-foreground" : "bg-background text-foreground",
+      )}
+      aria-pressed={!fitted}
+      onClick={() => {
+        onFittedChange(false);
+      }}
+    >
+      All day
+    </button>
+  </fieldset>
+);
 
 export const HistoryTile = ({
   history,
@@ -502,16 +577,17 @@ export const HistoryTile = ({
     ((history.status === "ready" || history.status === "empty") && !loadedForSelectedDay);
   const isReady = history.status === "ready" && loadedForSelectedDay;
   const showDayStrip = isReady && history.spans.length > 0;
-  const isEmpty = history.status === "empty" && loadedForSelectedDay;
+  const isEmpty = history.status === "empty" && loadedForSelectedDay && !showSkeleton;
   const needsOtherBucket = isReady && history.entries.length > rowBudget;
   const visibleLimit = needsOtherBucket ? Math.max(1, rowBudget - 1) : rowBudget;
+  const rankedNames = isReady ? history.entries.map((entry) => entry.appName) : [];
 
   const summary = isReady ? summarizeHistoryEntries(history.entries) : null;
   let headerDetail: string | null | undefined;
   if (showSkeleton) {
     headerDetail = null;
   } else if (summary) {
-    headerDetail = `${formatDurationSec(summary.totalDurationSec)} tracked · ${summary.appCount} apps`;
+    headerDetail = `${formatDurationSec(summary.totalDurationSec)} tracked · ${formatAppCount(summary.appCount)}`;
   } else {
     headerDetail = undefined;
   }
@@ -525,8 +601,7 @@ export const HistoryTile = ({
     : null;
 
   const renderedCount = partition ? partition.visible.length + (partition.other ? 1 : 0) : 0;
-  const fillsHeight =
-    !expanded && listFit != null && renderedCount === listFit.count && listFit.count > 1;
+  const fillsHeight = !expanded && listFit != null && renderedCount > 1;
 
   useLayoutEffect(() => {
     const content = contentRef.current;
@@ -548,11 +623,21 @@ export const HistoryTile = ({
         content.clientHeight -
         (Number.parseFloat(style.paddingTop) || 0) -
         (Number.parseFloat(style.paddingBottom) || 0);
-      const next = fitHistoryRows(
+      const fitted = fitHistoryRows(
         available,
         rowEl.getBoundingClientRect().height,
         baseGapRef.current,
       );
+      const countForGap = renderedCount > 1 ? Math.min(fitted.count, renderedCount) : fitted.count;
+      const next = {
+        count: fitted.count,
+        gapPx: gapForHistoryRowCount(
+          available,
+          rowEl.getBoundingClientRect().height,
+          baseGapRef.current,
+          countForGap,
+        ),
+      };
       setListFit((current) =>
         current != null &&
         current.count === next.count &&
@@ -572,33 +657,16 @@ export const HistoryTile = ({
   const daySpanMs = Date.parse(dayRange.to) - Date.parse(dayRange.from);
   const canFitStrip =
     recordedSpan !== null && recordedSpan.endMs - recordedSpan.startMs < daySpanMs * 0.9;
-  let stripScaleLabel: string | null = null;
-  if (canFitStrip && recordedSpan) {
-    stripScaleLabel = stripFitted
-      ? "All day"
-      : `${formatLocalClock(new Date(recordedSpan.startMs))}–${formatLocalClock(new Date(recordedSpan.endMs))}`;
-  }
 
   const headerAction = (
     <>
-      {stripScaleLabel ? (
-        <button
-          type="button"
-          className="inline-flex h-9 shrink-0 items-center rounded-md px-2.5 text-caption text-muted-foreground hover:bg-muted hover:text-foreground md:h-7 md:px-2 md:text-micro"
-          aria-pressed={stripFitted}
-          aria-label={stripFitted ? "Show the full day" : "Show recorded hours"}
-          data-testid="history-day-strip-scale"
-          onClick={() => {
-            setStripFitted((current) => !current);
-          }}
-        >
-          {stripScaleLabel}
-        </button>
+      {canFitStrip ? (
+        <StripScaleToggle fitted={stripFitted} onFittedChange={setStripFitted} />
       ) : null}
       {canPartition ? (
         <button
           type="button"
-          className="inline-flex h-9 shrink-0 items-center rounded-md px-2.5 text-caption text-muted-foreground hover:bg-muted hover:text-foreground md:h-7 md:px-2 md:text-micro"
+          className="inline-flex h-11 shrink-0 items-center rounded-md px-2.5 text-caption text-muted-foreground hover:bg-muted hover:text-foreground md:h-7 md:px-2 md:text-micro"
           aria-label={expanded ? "Show fewer apps" : "Show all apps"}
           data-testid="history-expand-toggle"
           onClick={() => {
@@ -612,7 +680,7 @@ export const HistoryTile = ({
         <button
           type="button"
           disabled={!canRefresh || refreshing}
-          className={cn(headerIconButtonSmClassName, "max-md:size-9")}
+          className={cn(headerIconButtonSmClassName, "max-md:size-11")}
           aria-label="Refresh activity"
           title="Refresh activity"
           onClick={onRefresh}
@@ -629,31 +697,33 @@ export const HistoryTile = ({
         testId="history-tile-header"
         icon={<Clock3 className={bentoTileLucideIconClassName} aria-hidden="true" />}
         title={dayLabel}
+        dragLabel="Activity"
         titleTestId="history-day-label"
-        aroundTitle={
-          onStepDay
-            ? {
-                leading: (
-                  <DayChevron
-                    direction={-1}
-                    enabled={canStepBack}
-                    label="Previous day"
-                    testId="history-day-previous"
-                    onStep={onStepDay}
-                  />
-                ),
-                trailing: (
-                  <DayChevron
-                    direction={1}
-                    enabled={canStepForward}
-                    label="Next day"
-                    testId="history-day-next"
-                    onStep={onStepDay}
-                  />
-                ),
-              }
-            : undefined
-        }
+        aroundTitle={{
+          leading: (
+            <>
+              <span className="shrink-0 text-sm font-medium">Activity</span>
+              {onStepDay ? (
+                <DayChevron
+                  direction={-1}
+                  enabled={canStepBack}
+                  label="Previous day"
+                  testId="history-day-previous"
+                  onStep={onStepDay}
+                />
+              ) : null}
+            </>
+          ),
+          trailing: onStepDay ? (
+            <DayChevron
+              direction={1}
+              enabled={canStepForward}
+              label="Next day"
+              testId="history-day-next"
+              onStep={onStepDay}
+            />
+          ) : null,
+        }}
         detail={headerDetail}
         action={headerAction}
         stackAction
@@ -668,18 +738,24 @@ export const HistoryTile = ({
         </div>
       ) : null}
       {showDayStrip ? (
-        <HistoryDayStrip spans={history.spans} dayRange={dayRange} fitted={stripFitted} />
+        <HistoryDayStrip
+          spans={history.spans}
+          dayRange={dayRange}
+          fitted={stripFitted}
+          rankedNames={rankedNames}
+        />
       ) : null}
       <CardContent
         ref={contentRef}
         className={cn(
           expanded ? bentoTileBodyClassName : bentoTileBodyClipClassName,
           (showSkeleton || showDayStrip) && "pt-3!",
+          isEmpty && "flex items-center justify-center",
         )}
       >
         {showSkeleton ? <HistoryLoadingSkeleton /> : null}
         {isEmpty ? (
-          <p className="text-caption text-muted-foreground">
+          <p className="text-center text-caption text-muted-foreground">
             No recorded app time on {history.label}.
           </p>
         ) : null}
@@ -693,6 +769,7 @@ export const HistoryTile = ({
             entries={partition.visible}
             other={partition.other}
             activeAppName={activeAppName}
+            rankedNames={rankedNames}
             gapPx={fillsHeight ? listFit.gapPx : undefined}
           />
         ) : null}

@@ -10,23 +10,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { machineLayoutClasses } from "@/lib/bento-tile-variants";
-import {
-  formatDuration,
-  formatPercent,
-  formatPresence,
-  IDLE_ACTIVE_THRESHOLD_MS,
-} from "@/lib/format";
+import { formatDuration, formatPercent, formatPresence } from "@/lib/format";
 import { cn } from "@/lib/utils";
-
-const hostPresenceVariant = (host: HostPayload | null): "default" | "secondary" | "outline" => {
-  if (host && host.idleMs < IDLE_ACTIVE_THRESHOLD_MS) {
-    return "default";
-  }
-  if (host) {
-    return "secondary";
-  }
-  return "outline";
-};
 
 const StatBar = ({
   icon,
@@ -74,11 +59,7 @@ export const MachineTile = ({
       testId="machine-tile-header"
       icon={<Server className={bentoTileLucideIconClassName} aria-hidden="true" />}
       title="Machine"
-      action={
-        <Badge variant={hostPresenceVariant(host)}>
-          {host ? formatPresence(host.idleMs) : "Offline"}
-        </Badge>
-      }
+      action={<Badge variant="secondary">{host ? formatPresence(host.idleMs) : "Offline"}</Badge>}
     />
     <CardContent className={cn(bentoTileBodyClipClassName, machineLayoutClasses.body)}>
       {host ? (

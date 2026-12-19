@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   fetchHistory,
   fitHistoryRows,
+  formatAppCount,
   formatDurationSec,
+  gapForHistoryRowCount,
   HISTORY_DAY_LOOKBACK,
   HISTORY_VISIBLE_LIMIT,
   localDayUtcRange,
@@ -25,11 +27,21 @@ describe("history helpers", () => {
     expect(fitHistoryRows(0, 32, 12)).toEqual({ count: 1, gapPx: 12 });
   });
 
+  it("spreads leftover height across the rows that are actually shown", () => {
+    expect(gapForHistoryRowCount(252, 32, 12, 3)).toBe(78);
+    expect(gapForHistoryRowCount(252, 32, 12, 1)).toBe(12);
+  });
+
   it("formats durations for display", () => {
     expect(formatDurationSec(45)).toBe("45s");
     expect(formatDurationSec(120)).toBe("2m");
     expect(formatDurationSec(3720)).toBe("1h 2m");
     expect(formatDurationSec(7200)).toBe("2h");
+  });
+
+  it("pluralizes app counts", () => {
+    expect(formatAppCount(1)).toBe("1 app");
+    expect(formatAppCount(2)).toBe("2 apps");
   });
 
   it("builds local calendar day bounds as UTC instants", () => {

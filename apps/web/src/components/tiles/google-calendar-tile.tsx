@@ -67,9 +67,9 @@ const EventRow = ({
   timeRange: string;
 }) => (
   <div className="rounded-lg bg-muted/40 px-2.5 py-2">
-    <p className="text-micro text-muted-foreground">{label}</p>
+    <p className="text-caption text-muted-foreground">{label}</p>
     <p className="mt-0.5 truncate text-caption font-medium">{title}</p>
-    <p className="text-micro text-muted-foreground tabular-nums">{timeRange}</p>
+    <p className="text-caption text-muted-foreground tabular-nums">{timeRange}</p>
   </div>
 );
 
@@ -101,12 +101,8 @@ export const GoogleCalendarTile = ({
       action={
         status.status === "ready" ? (
           <>
-            {status.inMeeting ? (
-              <Badge variant="secondary" className="h-5 px-1.5 text-micro">
-                In meeting
-              </Badge>
-            ) : null}
-            <span className="text-micro text-muted-foreground">Next week</span>
+            {status.inMeeting ? <Badge variant="secondary">In meeting</Badge> : null}
+            <span className="text-caption text-muted-foreground">Next week</span>
           </>
         ) : null
       }
@@ -116,13 +112,13 @@ export const GoogleCalendarTile = ({
       {status.status === "disabled" ? (
         <div className="grid gap-1">
           <p className="text-caption text-muted-foreground">Not configured</p>
-          <p className="text-micro text-muted-foreground/80">
+          <p className="text-caption text-muted-foreground">
             Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI
           </p>
         </div>
       ) : null}
       {status.status === "needs_auth" ? (
-        <div className="grid gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <p className="text-caption text-muted-foreground">Google not connected</p>
           <GoogleConnectLink label="Connect Google" />
         </div>
@@ -132,7 +128,7 @@ export const GoogleCalendarTile = ({
           <p className="text-caption text-destructive" aria-live="polite">
             GOOGLE_REFRESH_TOKEN is invalid
           </p>
-          <p className="text-micro text-muted-foreground/80">
+          <p className="text-caption text-muted-foreground">
             Fix or remove the env override, then restart the API
           </p>
         </div>
@@ -159,7 +155,7 @@ export const GoogleCalendarTile = ({
                   className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-muted/40 px-2.5 py-2 text-caption"
                 >
                   <span className="truncate font-medium">{event.title}</span>
-                  <span className="shrink-0 text-micro text-muted-foreground tabular-nums">
+                  <span className="shrink-0 text-caption text-muted-foreground tabular-nums">
                     {formatUpcomingStart(event, nowMs)}
                   </span>
                 </div>

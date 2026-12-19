@@ -80,7 +80,7 @@ pnpm dev:web
 
 Copy `apps/web/.env.example` to `apps/web/.env` when you want local Sentry.
 
-Open the web URL and sign in (dev password in `apps/api/.env.example`). Telemetry appears after the agent connects. The panel streams state over WebSocket; login uses the session cookie on `/api/auth/*`. Integration tiles show when the API has the matching config. Click the weather chip to use browser location or search a city; choice is saved in the browser.
+Open the web URL and sign in (dev password in `apps/api/.env.example`). Use the sign-out control in the header to end the session. Telemetry appears after the agent connects. The panel streams state over WebSocket; login uses the session cookie on `/api/auth/*`. Integration tiles show when the API has the matching config. Click the weather chip to use browser location or search a city; choice is saved in the browser.
 
 Dashboard tiles pack from the top with no gaps. Drag a header onto another tile to swap their place in that order; the grid repacks. Drag onto empty space in a row to move the tile there. Resizing a tile keeps it in that cell. Shrinking one pulls the tiles under it up so a fully empty row does not stay. On desktop, drag the side edges to resize width; drag the bottom edge to resize height; drag the horizontal band between rows to resize a whole row together. Use the reset control next to the theme toggle to restore the default layout. Mobile: full width, height resize only. Layout is persisted in browser `localStorage` (`pryladova.dashboardLayout`).
 

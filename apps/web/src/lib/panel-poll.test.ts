@@ -279,6 +279,23 @@ describe("panel stream store", () => {
     vi.useRealTimers();
   });
 
+  it("closes the socket when the panel stream is stopped", async () => {
+    vi.stubGlobal("WebSocket", MockWebSocket);
+
+    const { getPanelPollSnapshot, stopPanelStream, subscribePanelPoll } = await import(
+      "./panel-poll.js"
+    );
+    const unsubscribe = subscribePanelPoll(() => {});
+    const socket = requireSocket();
+
+    stopPanelStream();
+
+    expect(socket.close).toHaveBeenCalledOnce();
+    expect(getPanelPollSnapshot().streamConnected).toBe(false);
+
+    unsubscribe();
+  });
+
   it("keeps an empty panel when the stream restarts", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("WebSocket", MockWebSocket);

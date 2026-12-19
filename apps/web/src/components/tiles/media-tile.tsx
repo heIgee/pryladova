@@ -84,7 +84,7 @@ export const MediaTile = ({
         icon={<Music2 className={bentoTileLucideIconClassName} aria-hidden="true" />}
         title="Media"
         action={
-          <Badge variant={media?.playbackStatus === "playing" ? "default" : "outline"}>
+          <Badge variant="secondary">
             {media ? formatPlaybackStatus(media.playbackStatus) : "Idle"}
           </Badge>
         }

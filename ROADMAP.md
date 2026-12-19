@@ -72,9 +72,10 @@ Extend `hostPayloadSchema` in shared. Host metrics stay ephemeral — sparklines
 
 - **Circuit breaker** (`opossum`) around API calls
 - **Node.js SEA** for distributable `.exe`
+
 ## Product and UX
 
-- **Week history view** — app-switching patterns across days
+- **Week history view** — 7-day comparison and app-switching patterns across days, paired with keyset segment explorer and CSV/JSON export
 
 ## Internationalization
 

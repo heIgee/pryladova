@@ -17,7 +17,7 @@ import { useDebouncedFocusLoading } from "@/hooks/use-settled-focus-key";
 import { cn } from "@/lib/utils";
 
 const MutedChip = ({ children }: { children: ReactNode }) => (
-  <span className="inline-flex h-5 items-center rounded-md bg-muted px-2 text-micro leading-none font-medium text-muted-foreground">
+  <span className="inline-flex h-5 items-center rounded-md bg-muted px-2 text-caption leading-none font-medium text-muted-foreground">
     {children}
   </span>
 );
@@ -27,26 +27,57 @@ const normalizeLabel = (value: string): string => value.trim().toLowerCase();
 const titlesMatch = (left: string, right: string): boolean =>
   normalizeLabel(left) === normalizeLabel(right);
 
+const APP_NAME_SUFFIX_SEPARATORS = [" - ", " — ", " | "] as const;
+
+export const stripTrailingAppName = (title: string, appName: string): string => {
+  const trimmedTitle = title.trim();
+  const trimmedAppName = appName.trim();
+  if (trimmedTitle.length === 0 || trimmedAppName.length === 0) {
+    return trimmedTitle;
+  }
+
+  const lowerTitle = trimmedTitle.toLowerCase();
+  const lowerAppName = trimmedAppName.toLowerCase();
+  for (const separator of APP_NAME_SUFFIX_SEPARATORS) {
+    const suffix = `${separator}${lowerAppName}`;
+    if (lowerTitle.endsWith(suffix)) {
+      return trimmedTitle.slice(0, trimmedTitle.length - suffix.length).trim();
+    }
+  }
+  return trimmedTitle;
+};
+
+const displayWindowTitle = (telemetry: TelemetryState, layoutName: string): string => {
+  const withoutAppName = stripTrailingAppName(telemetry.windowTitle, telemetry.appName);
+  if (titlesMatch(layoutName, telemetry.appName)) {
+    return withoutAppName;
+  }
+  return stripTrailingAppName(withoutAppName, layoutName);
+};
+
 const classificationSeed = (telemetry: TelemetryState): string =>
   `${telemetry.appName}|${telemetry.windowTitle}|${telemetry.receivedAt}`;
 
 const windowFocusKey = (telemetry: TelemetryState): string =>
   `${telemetry.appName}|${telemetry.windowTitle}|${telemetry.capturedAt}`;
 
-const hasDistinctWindowTitle = (telemetry: TelemetryState): boolean =>
-  telemetry.windowTitle.trim().length > 0 && !titlesMatch(telemetry.windowTitle, telemetry.appName);
+const hasDistinctWindowTitle = (telemetry: TelemetryState, layoutName: string): boolean => {
+  const displayTitle = displayWindowTitle(telemetry, layoutName);
+  return (
+    displayTitle.length > 0 &&
+    !titlesMatch(displayTitle, layoutName) &&
+    !titlesMatch(displayTitle, telemetry.appName)
+  );
+};
 
-const resolveWindowSubtitle = (telemetry: TelemetryState, layoutName: string): string | null => {
-  if (telemetry.windowTitle.trim().length === 0) {
+export const resolveWindowSubtitle = (
+  telemetry: TelemetryState,
+  layoutName: string,
+): string | null => {
+  if (!hasDistinctWindowTitle(telemetry, layoutName)) {
     return null;
   }
-  if (titlesMatch(telemetry.windowTitle, layoutName)) {
-    return null;
-  }
-  if (titlesMatch(telemetry.windowTitle, telemetry.appName)) {
-    return null;
-  }
-  return telemetry.windowTitle;
+  return displayWindowTitle(telemetry, layoutName);
 };
 
 /** Must match loaded title typography exactly. */
@@ -90,7 +121,7 @@ export const WindowTile = ({
   const classifiedName = telemetry.classification?.displayAppName ?? null;
   const layoutName = classifiedName ?? telemetry.appName;
   const focusKey = windowFocusKey(telemetry);
-  const distinctWindowTitle = hasDistinctWindowTitle(telemetry);
+  const distinctWindowTitle = hasDistinctWindowTitle(telemetry, telemetry.appName);
   const settledWindowSubtitle = resolveWindowSubtitle(telemetry, layoutName);
   const settledDisplay = {
     layoutName,
@@ -99,7 +130,7 @@ export const WindowTile = ({
   };
   const skeletonDisplay = {
     layoutName: telemetry.appName,
-    windowSubtitle: distinctWindowTitle ? telemetry.windowTitle : null,
+    windowSubtitle: distinctWindowTitle ? displayWindowTitle(telemetry, telemetry.appName) : null,
     showSubtitleSlot: distinctWindowTitle,
   };
   const { showSkeleton: showNameSkeleton, display: windowDisplay } = useDebouncedFocusLoading(
@@ -139,15 +170,19 @@ export const WindowTile = ({
               className="flex h-5 max-w-full items-center gap-1.5 overflow-hidden"
               data-testid="window-tile-header-chips"
             >
-              {showCategory ? <Badge>{badgeClassification?.category}</Badge> : null}
+              {showCategory ? (
+                <Badge variant="secondary">{badgeClassification?.category}</Badge>
+              ) : null}
               {showWorkChip ? (
-                <Badge>{badgeClassification?.workRelated === "yes" ? "Work" : "Personal"}</Badge>
+                <Badge variant="secondary">
+                  {badgeClassification?.workRelated === "yes" ? "Work" : "Personal"}
+                </Badge>
               ) : null}
               {showSpinner ? (
                 <Badge variant="secondary">{pickSpinnerVerb(classificationSeed(telemetry))}…</Badge>
               ) : null}
               {isClassificationFailed ? (
-                <Badge variant="secondary">Classification failed</Badge>
+                <Badge variant="destructive">Classification failed</Badge>
               ) : null}
               {isMisconfigured ? (
                 <Badge variant="secondary">Classification unavailable</Badge>
@@ -163,7 +198,7 @@ export const WindowTile = ({
               !isClassificationFailed &&
               !isMisconfigured ? (
                 <span
-                  className="invisible inline-flex h-5 items-center rounded-md px-2 text-micro"
+                  className="invisible inline-flex h-5 items-center rounded-md px-2 text-caption"
                   aria-hidden="true"
                 >
                   {"\u00a0"}

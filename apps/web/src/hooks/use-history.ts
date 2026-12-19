@@ -51,6 +51,13 @@ type HistoryFetchState =
   | { kind: "error"; message: string; label: string }
   | { kind: "ready"; session: HistorySession; label: string };
 
+type TodayLiveSession = {
+  from: string;
+  to: string;
+  dataUpdatedAt: number;
+  session: HistorySession;
+};
+
 const projectState = (
   session: HistorySession,
   label: string,
@@ -83,6 +90,14 @@ const sessionFromSnapshot = (snapshot: HistorySnapshot, dayEndIso: string): Hist
     Date.parse(dayEndIso),
   );
 
+const todayLiveMatches = (
+  live: TodayLiveSession | null,
+  from: string,
+  to: string,
+  dataUpdatedAt: number,
+): live is TodayLiveSession =>
+  live !== null && live.from === from && live.to === to && live.dataUpdatedAt === dataUpdatedAt;
+
 export const useHistory = (
   enabled: boolean,
   telemetry: TelemetryState | null,
@@ -100,6 +115,7 @@ export const useHistory = (
     getWallClockServerMs,
   );
   const [fetchState, setFetchState] = useState<HistoryFetchState>({ kind: "idle" });
+  const [todayLive, setTodayLive] = useState<TodayLiveSession | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
   const telemetryRef = useRef(telemetry);
@@ -138,6 +154,7 @@ export const useHistory = (
     if (!enabled) {
       setHasLoaded(false);
       setFetchState({ kind: "idle" });
+      setTodayLive(null);
       return;
     }
 
@@ -158,10 +175,28 @@ export const useHistory = (
     }
 
     setHasLoaded(true);
+    if (isToday && todayLiveMatches(todayLive, from, to, historyQuery.dataUpdatedAt)) {
+      setFetchState({
+        kind: "ready",
+        label: dayLabel,
+        session: todayLive.session,
+      });
+      return;
+    }
+
+    const session = sessionFromSnapshot(historyQuery.data, to);
+    if (isToday) {
+      setTodayLive({
+        from,
+        to,
+        dataUpdatedAt: historyQuery.dataUpdatedAt,
+        session,
+      });
+    }
     setFetchState({
       kind: "ready",
       label: dayLabel,
-      session: sessionFromSnapshot(historyQuery.data, to),
+      session,
     });
   }, [
     enabled,
@@ -171,15 +206,32 @@ export const useHistory = (
     historyQuery.isError,
     historyQuery.error,
     dayLabel,
+    from,
     to,
+    isToday,
+    todayLive,
   ]);
 
   useEffect(() => {
-    if (!enabled || !isToday || !telemetry) {
+    if (!enabled || !telemetry) {
       return;
     }
 
     startTransition(() => {
+      setTodayLive((current) =>
+        current
+          ? {
+              ...current,
+              session: applyTelemetryUpdate(current.session, {
+                appName: telemetry.appName,
+                capturedAt: telemetry.capturedAt,
+              }),
+            }
+          : current,
+      );
+      if (!isToday) {
+        return;
+      }
       setFetchState((current) =>
         current.kind === "ready" && current.label === dayLabel
           ? {
@@ -223,11 +275,14 @@ export const useHistory = (
     });
   };
 
-  const awaitingSnapshot = enabled && historyQuery.isPending && !refreshing;
+  const selectedDayHasData = Boolean(historyQuery.data && historyQuery.dataUpdatedAt !== 0);
+  const awaitingSnapshot = enabled && !selectedDayHasData && !historyQuery.isError && !refreshing;
   const cachedSnapshot =
     historyQuery.data && historyQuery.dataUpdatedAt !== 0 && !historyQuery.isError
       ? historyQuery.data
       : null;
+  const liveToday =
+    isToday && todayLiveMatches(todayLive, from, to, historyQuery.dataUpdatedAt) ? todayLive : null;
 
   let history: HistoryState;
   if (!enabled) {
@@ -236,6 +291,10 @@ export const useHistory = (
     history = { status: "loading" };
   } else if (fetchState.kind === "error" && fetchState.label === dayLabel) {
     history = { status: "error", message: fetchState.message };
+  } else if (liveToday) {
+    history = projectState(liveToday.session, dayLabel, nowMs, liveCapMs);
+  } else if (isToday && cachedSnapshot) {
+    history = projectState(sessionFromSnapshot(cachedSnapshot, to), dayLabel, nowMs, liveCapMs);
   } else if (fetchState.kind === "ready" && fetchState.label === dayLabel) {
     history = projectState(fetchState.session, dayLabel, nowMs, liveCapMs);
   } else if (cachedSnapshot) {

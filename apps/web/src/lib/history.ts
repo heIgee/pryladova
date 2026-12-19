@@ -101,6 +101,25 @@ export const partitionHistoryEntries = (
   };
 };
 
+const englishPlural = new Intl.PluralRules("en");
+
+export const formatAppCount = (count: number): string =>
+  `${count} ${englishPlural.select(count) === "one" ? "app" : "apps"}`;
+/** Gap that places `count` rows on the bottom edge of `availablePx`. */
+export const gapForHistoryRowCount = (
+  availablePx: number,
+  rowHeightPx: number,
+  gapPx: number,
+  count: number,
+): number => {
+  if (count <= 1 || !(availablePx > 0) || !(rowHeightPx > 0) || !(gapPx >= 0)) {
+    return Math.max(0, gapPx) || 0;
+  }
+  const gaps = count - 1;
+  const slack = availablePx - (count * rowHeightPx + gaps * gapPx);
+  return gapPx + Math.max(0, slack) / gaps;
+};
+
 export const formatDurationSec = (seconds: number): string => {
   if (seconds < 60) {
     return `${seconds}s`;
